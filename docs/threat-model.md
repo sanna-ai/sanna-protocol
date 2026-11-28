@@ -1064,7 +1064,7 @@ specification. An implementation that omits any of these is non-conformant.
 |------------|-------------|----------|
 | Ed25519 Pure signature (no prehash, no context) on receipt signing | 5.1, 5.2 | Integrity |
 | Fingerprint construction: pipe-delimited SHA-256 over cv-dispatched field list | 4.1 | Integrity |
-| Canonical JSON (RFC8785-style sorted keys, no spaces) for fingerprint and signing | 3.1 | Determinism |
+| Sanna Canonical JSON (keys sorted by UTF-8 bytes, not RFC8785 UTF-16 order; no spaces) for fingerprint and signing | 3.1 | Determinism |
 | hash_text() NFC normalization + line-end + whitespace strip before SHA-256 | 3.3 | Determinism |
 | HMAC-SHA256 token binding for escalation approvals (specific tool + escalation_id + args + timestamp) | 8.2 | Non-repudiation |
 | One-time use of escalation tokens (remove after resolution) | 8.3 | Non-repudiation |

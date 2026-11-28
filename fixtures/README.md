@@ -77,6 +77,14 @@ Tests `evaluate_authority()` pattern-matching correctness across both SDKs. Each
 
 Tests canonical-JSON hash computation for CLI input objects across both SDKs. Each vector specifies an input dict and the expected canonical JSON serialization plus SHA-256 hash. Used by SAN-186 (multi-surface receipt hashing).
 
+### `gateway-input-digest-vectors.json` (spec section 7.2; 1.5.0-errata-A)
+
+Gateway-boundary Receipt Triad input digest preimage vectors. Each vector gives a `tool_name` and raw `args`, which may include `_justification`. It also gives the expected `input_obj` (`{"args": ..., "tool": ...}` with only the top-level `_justification` removed), the exact `expected_canonical_json`, and `expected_input_hash`: `input_hash` (and `action_hash` at the gateway boundary), the lowercase 64-hex SHA-256 of the UTF-8 bytes of `expected_canonical_json`. The vectors cover nested key sorting, empty `args`, non-ASCII values, the portable writer range bounds ±(2^53 − 1), and one key set flagged `rfc8785_key_order_differs`. For that set, UTF-8 byte order (Sanna) and RFC 8785 UTF-16 code-unit order disagree. Validated in this repo by `tests/test_gateway_input_digest_vectors.py`. SDK consumption (sanna-repo, sanna-ts) is a follow-up.
+
+### `receipt-key-order/` (spec section 3.1.1; 1.5.0-errata-A)
+
+Signed ordering example. `utf8-receipt.json` is a signed `checks_version` `"10"` receipt, kept byte-for-byte as signed (do not reformat, re-canonicalize, or re-sign). Its `extensions` contain sibling keys whose UTF-8 byte order and RFC 8785 UTF-16 order differ (supplementary-plane keys next to Private Use Area keys). `signer.pub` is the original Ed25519 public key (SubjectPublicKeyInfo PEM) for its `receipt_signature`. Verification succeeds only with UTF-8 byte key order. No private key is committed.
+
 ### `gateway-redaction-vectors.json` (spec section 2.11 cross-SDK conformance)
 
 Cross-SDK conformance and rejection vectors for spec section 2.11.1 marker objects. Consumed by:

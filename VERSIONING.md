@@ -72,6 +72,25 @@ SAN-224 is the first application of this convention: Appendix D authority
 matching semantics changed from bidirectional substring to exact + opt-in
 glob. The `SPEC_VERSION` remains `1.4` and `CHECKS_VERSION` remains `9`.
 
+`1.5.0-errata-A` is the second application. It covers three changes:
+
+- It corrects the Section 3.1 attribution: Sanna key order is UTF-8
+  bytes, not RFC 8785 UTF-16 code units. The rule itself is unchanged.
+- It documents the ±(2^53 − 1) portable writer range (Section 3.2) as
+  the reference SDK 1.6 writer admission rule plus non-normative
+  portability guidance. It adds no protocol requirement.
+- It restates the Section 7.2 gateway input digest properties and adds a
+  preimage fixture.
+
+All four errata criteria hold: no wire, schema, fingerprint, field-order,
+or `CHECKS_VERSION` change, and no new protocol requirement.
+`SPEC_VERSION` remains `1.5` and `CHECKS_VERSION` remains `10`.
+
+At the SDK layer, the range check changes which caller inputs a
+reference writer accepts. Ship it as a coordinated **minor** bump of
+both SDKs (1.6), not a patch. Validate it against the new fixture under
+the round-trip rule below before marking the errata published.
+
 ## Scope
 
 Three independently versioned artifacts:

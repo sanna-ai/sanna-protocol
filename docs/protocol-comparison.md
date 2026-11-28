@@ -1,7 +1,9 @@
 # Protocol Comparison: Sanna Protocol vs Open Receipt Specification (ORS)
 
-Both protocols use Ed25519 signatures with RFC 8785 JSON canonicalization
-for AI agent governance receipts. They address different aspects of the
+Both protocols use Ed25519 signatures with RFC 8785-based JSON canonicalization
+for AI agent governance receipts. Sanna Canonical JSON is not byte-identical to
+RFC 8785: it orders keys by UTF-8 bytes rather than UTF-16 code units (spec
+Section 3.1.1). They address different aspects of the
 agent trust problem.
 
 ## Scope

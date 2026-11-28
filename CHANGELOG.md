@@ -1,3 +1,40 @@
+## [1.5.0-errata-A] -- Unreleased (publication date set at merge)
+
+No `SPEC_VERSION` or `CHECKS_VERSION` change; see VERSIONING.md "Errata".
+No wire format, schema, fingerprint, field-order, or `checks_version` dispatch change.
+
+### Changed
+
+- **Spec Section 3.1 / new 3.1.1: key-order attribution corrected.** Sanna Canonical JSON sorts object keys by UTF-8 bytes (Unicode code point order). The previous text called this "consistent with [RFC8785] section 3.2.3". That was wrong: RFC 8785 sorts by UTF-16 code units. The orders differ only when, at the first differing position, one key has a supplementary-plane character and the other has a character in U+E000-U+FFFF. All protocol-defined field names are ASCII, so only caller-supplied keys (`inputs`, `outputs`, `extensions`, tool arguments) are affected. The rule is unchanged. Section 7.6, the abstract, Section 14, `README.md`, `docs/protocol-comparison.md`, `docs/threat-model.md`, and `docs/implementers-guide.md` are corrected to match. The implementers guide no longer recommends the RFC 8785 `canonicalize` npm package.
+- **Spec Section 3.2: portable writer range ±(2^53 - 1).** Documented as the reference SDK 1.6 writer admission rule (refuse to sign, never round, truncate, clamp, or stringify) and as non-normative portability guidance for other generators. The range is the contiguous interval of integers that binary64 represents exactly and uniquely. It is not the set of all exactly representable integers. This errata adds no protocol requirement for v1.5 generators.
+- **Spec Section 7.2: gateway input digest properties restated** (unchanged rules): `input_obj` has exactly `args` and `tool`; only the top-level `_justification` is removed; keys are sorted at every depth per Section 3.1; numbers follow Section 3.2; the digest is lowercase 64-hex SHA-256 of the UTF-8 canonical bytes; at the gateway, `action_hash == input_hash`. The worked example now shows its full digest.
+- **Spec Section 13.1 item 12** and a **Section 15 version-history row** record the above.
+
+### Added
+
+- **`fixtures/gateway-input-digest-vectors.json`**: 6 gateway input preimage vectors (`_justification` removal, nested sort, empty args, non-ASCII value, range bounds, and one UTF-8-vs-UTF-16 key-order vector). Each pins `expected_input_obj`, `expected_canonical_json`, and `expected_input_hash` (SHA-256).
+- **`fixtures/receipt-key-order/utf8-receipt.json`** and **`signer.pub`**: a signed cv=10 receipt and its original public key, cited in spec Section 3.1.1 as a signed ordering example. No private key is included.
+- **`tests/test_gateway_input_digest_vectors.py`**: checks the fixture against the Section 3.1 reference canonicalization and the exact pinned digests.
+
+### Compatibility (reader-first)
+
+- Verifiers need no change. They keep accepting existing receipts and verify them against their **original signatures**. Receipts MUST NOT be re-canonicalized or re-signed.
+- Reference SDK writers adopt the range check and consume the new fixture in the coordinated 1.6 minor release.
+- Existing fixtures, archives, and `canonicalization-vectors.json` (including out-of-range integer vectors) are not modified.
+
+### Migration (third-party implementers)
+
+- Required by v1.5 as already written: if you canonicalize with a generic RFC 8785 library or a UTF-16 code-unit sort, switch to UTF-8 byte / code point key order. Check your output against the `rfc8785_key_order_differs` vector and `fixtures/receipt-key-order/`.
+- Optional portability guidance: rejecting integers outside ±(2^53 - 1) before signing keeps your receipts reproducible by binary64 readers.
+
+### Verification status
+
+- Round-trip validation against the Python and TypeScript SDKs (VERSIONING.md Gate 2) is **pending**. Do not mark this errata published until both SDK 1.6 writers pass the new fixture and enforce the range.
+
+### Tickets
+
+- Ticket ID to be assigned.
+
 ## [Unreleased] -- 2026-06-03 (SAN-765)
 
 ### Changed

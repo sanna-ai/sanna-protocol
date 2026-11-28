@@ -31,18 +31,19 @@ diverges from the reference, every hash will be wrong.
 
 **Rules:**
 
-1. Sort object keys by byte-wise comparison of UTF-8 encoded keys
+1. Sort object keys by byte-wise comparison of UTF-8 encoded keys (Unicode code point order). This is **not** the RFC 8785 UTF-16 code-unit order (spec Section 3.1.1)
 2. No whitespace: separators are `,` and `:` (no spaces)
 3. `ensure_ascii=False` — non-ASCII characters appear as literal UTF-8
 4. No HTML escaping — `<`, `>`, `&` are literal, not `\u003c`, `\u003e`, `\u0026`
 5. NFC Unicode normalization applied at the hashing boundary
+6. Portability guidance (not a v1.5 requirement): keep integers within ±(2^53 − 1) so binary64 readers can reproduce your receipts. Reference SDK 1.6 writers refuse to sign outside this range (spec Section 3.2)
 
 **Language-specific notes:**
 
 | Language | Canonicalization approach |
 |----------|-------------------------|
 | Python | `json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)` |
-| TypeScript/JavaScript | Use the `canonicalize` npm package or hand-roll with `JSON.stringify` replacer |
+| TypeScript/JavaScript | Hand-roll with an explicit UTF-8 / code-point key comparator. Do not use RFC 8785 (JCS) packages such as `canonicalize`, or the default `Array.prototype.sort`; both order keys by UTF-16 code units |
 | Go | Custom encoder with `SetEscapeHTML(false)` — the default `encoding/json` HTML-escapes `<>& ` |
 | Rust | `serde_json` with `to_string` (satisfies requirements by default) |
 
@@ -52,7 +53,11 @@ diverges from the reference, every hash will be wrong.
 canonicalize({"b": 2, "a": 1}) → '{"a":1,"b":2}'
 ```
 
-Compare your output against `golden-hashes.json` for all fixture inputs.
+Compare your output against `golden-hashes.json` for all fixture inputs, and
+against `fixtures/gateway-input-digest-vectors.json`. Its vector flagged
+`rfc8785_key_order_differs` fails under UTF-16 code-unit ordering, as
+does signature verification of the signed example in
+`fixtures/receipt-key-order/`.
 
 ---
 

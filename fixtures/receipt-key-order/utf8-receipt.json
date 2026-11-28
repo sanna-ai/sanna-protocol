@@ -1,0 +1,71 @@
+{
+  "spec_version": "1.5",
+  "tool_version": "1.5.0",
+  "checks_version": "10",
+  "receipt_id": "108048fb-478e-4181-aee7-94a4daa8e6d5",
+  "receipt_fingerprint": "8318ca39021c09a2",
+  "full_fingerprint": "8318ca39021c09a21e5fd0748f77131d7f5be388ad8b131652ddb9f75f1d9179",
+  "correlation_id": "unicode-extensions-core",
+  "timestamp": "2026-11-28T18:24:55.672112+00:00",
+  "inputs": {
+    "query": "schedule",
+    "context": "{\"text\": \"Synthetic schedule entry\", \"nested\": [{\"𐐀\": [\"café\", {\"é\": \"piñata\"}], \"\": \"summer\", \"x\": 3}, {\"\": \"room\", \"𐀀\": {\"b\": false, \"v\": 12}}]}"
+  },
+  "outputs": {
+    "response": "Synthetic schedule entry"
+  },
+  "context_hash": "72a67ac236c418635d035e03a34de880a0022c5a5250aa8e134a07d35c678c94",
+  "output_hash": "a0a975146c3450ace2d4a6ed6f466f7a45c26d5fa5179a2ad188c67a678dd6ef",
+  "checks": [],
+  "checks_passed": 0,
+  "checks_failed": 0,
+  "status": "PASS",
+  "enforcement_surface": "middleware",
+  "invariants_scope": "full",
+  "tool_name": "sanna",
+  "evaluation_coverage": {
+    "total_invariants": 0,
+    "evaluated": 0,
+    "not_checked": 0,
+    "coverage_basis_points": 10000
+  },
+  "constitution_ref": null,
+  "agent_identity": {
+    "agent_session_id": "local-receipt-session"
+  },
+  "extensions": {
+    "com.example.qa": {
+      "payload": {
+        "text": "Synthetic schedule entry",
+        "nested": [
+          {
+            "𐐀": [
+              "café",
+              {
+                "é": "piñata"
+              }
+            ],
+            "": "summer",
+            "x": 3
+          },
+          {
+            "": "room",
+            "𐀀": {
+              "b": false,
+              "v": 12
+            }
+          }
+        ]
+      }
+    }
+  },
+  "content_mode": "full",
+  "content_mode_source": "local_config",
+  "receipt_signature": {
+    "signature": "CLFqGVd2+9fzaSLEYur8bliV2vOrN7UxVBdMeYLRMllgQ3ZIrWMyVyfHlL+Vp4AOtys9EITvY+HEjwpZydbkDQ==",
+    "key_id": "97ee5146f2fbfa8e26fd9f2f82adf643218e86bff13a7a6273edcbebf512f8c1",
+    "signed_by": "local receipt QA",
+    "signed_at": "2026-11-28T18:24:55.672169+00:00",
+    "scheme": "receipt_sig_v1"
+  }
+}
