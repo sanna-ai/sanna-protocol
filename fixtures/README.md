@@ -69,6 +69,10 @@ Tests `generate_manifest()` content correctness. Each vector specifies a constit
 
 References: SAN-376 (this fixture), SAN-202 (Python manifest origin), SAN-203 (TS manifest origin), SAN-206 (Python content assertions), SAN-209 (TS content assertions). Spec: v1.5 Section 2.20 (com.sanna.manifest extension), Section 2.21 (suppression_reason enum).
 
+### `cli-rule-selector-vectors.json` (spec section 2.20.4)
+
+Positive vectors for the reference SDK 1.6 CLI session manifest selector convention. Each vector gives a constitution dict and `expected_cli_surface`: the exact `surfaces.cli` that `generate_manifest(constitution, surfaces=["cli"])` must produce under `content_mode` full/unset. Each also lists `invocations` (`binary`, `argv`). For each one, `expected_selector` is the selector of the evaluator's first-matching rule, or `null` when the mode default applies, and `expected_listing` is the manifest list containing it. Covers allowed and denied argv patterns on one executable, a single conditional rule under the permissive default, both escalation visibilities, first-match order, uniform rules listed once, mixed suppression reasons, literal names that look like selectors, index-only tokens for non-ASCII names whose code point and UTF-16 orders differ (U+10000 beside U+E001, with mixed listings and as single-rule allows), and index-only tokens for single-rule names that canonicalize to the same text (U+00E9 allowed beside U+0065 U+0301 denied). CRS-001 also pins the redacted surface. Validated in this repo by `tests/test_cli_rule_selector_vectors.py`. SDK consumption from `spec/fixtures/` follows a submodule pin bump. Until then the SDK regression tests carry the same vectors inline.
+
 ### `authority-matching-vectors.json`
 
 Tests `evaluate_authority()` pattern-matching correctness across both SDKs. Each vector specifies a pattern, an action, an expected boolean match result, and a rationale. Used by SAN-224 to enforce cross-SDK normalizer parity.

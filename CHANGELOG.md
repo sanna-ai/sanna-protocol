@@ -35,6 +35,29 @@ No wire format, schema, fingerprint, field-order, or `checks_version` dispatch c
 
 - Ticket ID to be assigned.
 
+## [Unreleased] -- CLI manifest rule selectors (clarification)
+
+No `SPEC_VERSION` or `CHECKS_VERSION` change. No schema, fingerprint, signature or verifier change.
+
+### Changed
+
+- **Spec Section 2.20.4 (new): CLI rule selectors.** Records the reference SDK 1.6 writer convention for meeting the existing Section 2.20.3 disjoint-list requirement. It adds no reader requirement and no verifier check. An unreserved ASCII executable name (`[A-Za-z0-9._~-]+`) whose rules all share one listing and reason keeps its bare name, which is the historical token; those rules deliberately share it. Otherwise each of its rules is qualified by its 0-based position in `cli_permissions.commands`: `<binary>/<index>` when the name is unreserved ASCII (e.g. `echo/1`), else the index-only token `/<index>`, including for a non-ASCII name only one rule uses. Every emitted selector is therefore ASCII and canonicalization-invariant. Code point and UTF-16 sorts agree on them, and `hashes_only` keeps them distinct. Each selector is listed once. Previously one executable with allowed and denied argv patterns produced a manifest listing it in both lists, which every strict verifier rejects. The section also states that list membership describes declared rules, not a standalone permission over all arguments. It says when each reference SDK emits a `cli_invocation_anomaly`, including how Python and TypeScript differ on a suppressed `must_escalate` rule.
+- **Spec Section 2.22.2:** `attempted_command` described as that selector.
+
+### Added
+
+- **`fixtures/cli-rule-selector-vectors.json`**: 11 positive cross-SDK vectors (CRS-001 to CRS-011). CRS-009 pairs a supplementary-plane name (U+10000) with a BMP private-use name (U+E001), each with an allowed and a denied rule. Spelled-out labels for these names would sort differently in Python and JavaScript readers. CRS-010 covers the same two names as single-rule allows, whose bare labels would sort differently too. CRS-011 pairs an allowed U+00E9 with a denied U+0065 U+0301, whose bare labels would collide under `hashes_only`.
+- **`tests/test_cli_rule_selector_vectors.py`**: checks the vectors against an independent reference derivation and the Section 2.20.3 invariants, with lists sorted under both code point and UTF-16 order.
+
+### Compatibility (reader-first)
+
+- Readers need no change. Historical manifests stay valid. Overlapping historical manifests stay rejected.
+- Writers change only for policies where an executable's rules differ in listing or reason (now qualified), or where several rules repeat one token (now listed once). Bare tokens keep their historical spelling.
+
+### Tickets
+
+- Ticket ID to be assigned.
+
 ## [Unreleased] -- 2026-06-03 (SAN-765)
 
 ### Changed

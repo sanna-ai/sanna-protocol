@@ -1,0 +1,356 @@
+{
+  "version": "1.5",
+  "description": "Cross-SDK CLI rule selector vectors for the reference SDK 1.6 writer convention (spec Section 2.20.4). For each vector, the reference writers' generate_manifest(constitution, surfaces=['cli']) produces expected_cli_surface exactly (content_mode full/unset). For each invocation, expected_selector is the selector of the evaluator's first-matching rule (null: no rule matched, the mode default applies), and expected_listing names the manifest list that selector is in (null when no rule matched). Positive vectors only; every expected surface passes the unchanged Section 2.20.3 checks under both code point and UTF-16 string order.",
+  "selector_rule": "Rule at 0-based position i with executable b: b when b matches [A-Za-z0-9._~-]+ and every rule naming b has the same listing and suppression reason (those rules share the token); otherwise b + '/' + decimal(i) when b matches [A-Za-z0-9._~-]+, else '/' + decimal(i) (index-only, also for a name only one rule uses). Each selector is listed once.",
+  "vectors": [
+    {
+      "id": "CRS-001-preview-apply-strict",
+      "description": "One executable, different argv patterns, different listings: each rule is qualified by position. An echo whose preview arguments are allowed and whose apply arguments are denied.",
+      "input": {
+        "constitution": {
+          "sanna_constitution": "1.0.0",
+          "identity": {"agent_name": "crs-001-test", "domain": "testing"},
+          "provenance": {"authored_by": "test-author@sanna.dev", "approved_by": ["test-author@sanna.dev"], "approval_date": "2026-11-28", "approval_method": "test-fixture"},
+          "boundaries": [{"id": "B001", "description": "test", "category": "scope", "severity": "high"}],
+          "authority_boundaries": {"cannot_execute": [], "must_escalate": [], "can_execute": []},
+          "cli_permissions": {
+            "mode": "strict",
+            "commands": [
+              {"id": "echo-preview", "binary": "echo", "authority": "can_execute", "argv_pattern": "--preview*"},
+              {"id": "echo-apply", "binary": "echo", "authority": "cannot_execute", "argv_pattern": "--apply*"},
+              {"id": "ls-any", "binary": "ls", "authority": "can_execute"}
+            ]
+          }
+        }
+      },
+      "expected_cli_surface": {
+        "patterns_delivered": ["echo/0", "ls"],
+        "patterns_suppressed": ["echo/1"],
+        "suppression_reasons": {"echo/1": "cannot_execute"},
+        "mode": "strict"
+      },
+      "expected_cli_surface_redacted": {
+        "patterns_delivered": ["<redacted>", "<redacted>"],
+        "patterns_suppressed": ["<redacted>"],
+        "aggregate_suppression_reasons": ["cannot_execute"],
+        "mode": "strict"
+      },
+      "invocations": [
+        {"binary": "echo", "argv": ["--preview", "notes.txt"], "expected_selector": "echo/0", "expected_listing": "delivered"},
+        {"binary": "echo", "argv": ["--apply", "notes.txt"], "expected_selector": "echo/1", "expected_listing": "suppressed"},
+        {"binary": "echo", "argv": ["--status"], "expected_selector": null, "expected_listing": null},
+        {"binary": "ls", "argv": ["-l"], "expected_selector": "ls", "expected_listing": "delivered"}
+      ]
+    },
+    {
+      "id": "CRS-002-single-conditional-rule-permissive",
+      "description": "A single conditional rule keeps the historical bare token. Unmatched arguments fall to the permissive default (allowed), not to the suppressed rule.",
+      "input": {
+        "constitution": {
+          "sanna_constitution": "1.0.0",
+          "identity": {"agent_name": "crs-002-test", "domain": "testing"},
+          "provenance": {"authored_by": "test-author@sanna.dev", "approved_by": ["test-author@sanna.dev"], "approval_date": "2026-11-28", "approval_method": "test-fixture"},
+          "boundaries": [{"id": "B001", "description": "test", "category": "scope", "severity": "high"}],
+          "authority_boundaries": {"cannot_execute": [], "must_escalate": [], "can_execute": []},
+          "cli_permissions": {
+            "mode": "permissive",
+            "commands": [
+              {"id": "echo-apply", "binary": "echo", "authority": "cannot_execute", "argv_pattern": "--apply*"}
+            ]
+          }
+        }
+      },
+      "expected_cli_surface": {
+        "patterns_delivered": [],
+        "patterns_suppressed": ["echo"],
+        "suppression_reasons": {"echo": "cannot_execute"},
+        "mode": "permissive"
+      },
+      "invocations": [
+        {"binary": "echo", "argv": ["--preview", "notes.txt"], "expected_selector": null, "expected_listing": null},
+        {"binary": "echo", "argv": ["--apply", "notes.txt"], "expected_selector": "echo", "expected_listing": "suppressed"}
+      ]
+    },
+    {
+      "id": "CRS-003-escalation-suppressed",
+      "description": "must_escalate with escalation_visibility=suppressed beside an allowed rule for the same executable: qualified selectors, reason escalation_suppressed.",
+      "input": {
+        "constitution": {
+          "sanna_constitution": "1.0.0",
+          "identity": {"agent_name": "crs-003-test", "domain": "testing"},
+          "provenance": {"authored_by": "test-author@sanna.dev", "approved_by": ["test-author@sanna.dev"], "approval_date": "2026-11-28", "approval_method": "test-fixture"},
+          "boundaries": [{"id": "B001", "description": "test", "category": "scope", "severity": "high"}],
+          "authority_boundaries": {"cannot_execute": [], "must_escalate": [], "can_execute": [], "escalation_visibility": "suppressed"},
+          "cli_permissions": {
+            "mode": "strict",
+            "commands": [
+              {"id": "echo-apply", "binary": "echo", "authority": "must_escalate", "argv_pattern": "--apply*"},
+              {"id": "echo-any", "binary": "echo", "authority": "can_execute"}
+            ]
+          }
+        }
+      },
+      "expected_cli_surface": {
+        "patterns_delivered": ["echo/1"],
+        "patterns_suppressed": ["echo/0"],
+        "suppression_reasons": {"echo/0": "escalation_suppressed"},
+        "mode": "strict"
+      },
+      "invocations": [
+        {"binary": "echo", "argv": ["--apply", "notes.txt"], "expected_selector": "echo/0", "expected_listing": "suppressed"},
+        {"binary": "echo", "argv": ["--preview", "notes.txt"], "expected_selector": "echo/1", "expected_listing": "delivered"}
+      ]
+    },
+    {
+      "id": "CRS-004-escalation-visible",
+      "description": "Same rules as CRS-003 with escalation_visibility=visible: both rules are delivered, so the bare token is kept and listed once.",
+      "input": {
+        "constitution": {
+          "sanna_constitution": "1.0.0",
+          "identity": {"agent_name": "crs-004-test", "domain": "testing"},
+          "provenance": {"authored_by": "test-author@sanna.dev", "approved_by": ["test-author@sanna.dev"], "approval_date": "2026-11-28", "approval_method": "test-fixture"},
+          "boundaries": [{"id": "B001", "description": "test", "category": "scope", "severity": "high"}],
+          "authority_boundaries": {"cannot_execute": [], "must_escalate": [], "can_execute": [], "escalation_visibility": "visible"},
+          "cli_permissions": {
+            "mode": "strict",
+            "commands": [
+              {"id": "echo-apply", "binary": "echo", "authority": "must_escalate", "argv_pattern": "--apply*"},
+              {"id": "echo-any", "binary": "echo", "authority": "can_execute"}
+            ]
+          }
+        }
+      },
+      "expected_cli_surface": {
+        "patterns_delivered": ["echo"],
+        "patterns_suppressed": [],
+        "suppression_reasons": {},
+        "mode": "strict"
+      },
+      "invocations": [
+        {"binary": "echo", "argv": ["--apply", "notes.txt"], "expected_selector": "echo", "expected_listing": "delivered"},
+        {"binary": "echo", "argv": ["--preview", "notes.txt"], "expected_selector": "echo", "expected_listing": "delivered"}
+      ]
+    },
+    {
+      "id": "CRS-005-first-match-order",
+      "description": "Declaration order decides: an earlier catch-all allow shadows the later deny, so an apply invocation matches the delivered rule.",
+      "input": {
+        "constitution": {
+          "sanna_constitution": "1.0.0",
+          "identity": {"agent_name": "crs-005-test", "domain": "testing"},
+          "provenance": {"authored_by": "test-author@sanna.dev", "approved_by": ["test-author@sanna.dev"], "approval_date": "2026-11-28", "approval_method": "test-fixture"},
+          "boundaries": [{"id": "B001", "description": "test", "category": "scope", "severity": "high"}],
+          "authority_boundaries": {"cannot_execute": [], "must_escalate": [], "can_execute": []},
+          "cli_permissions": {
+            "mode": "strict",
+            "commands": [
+              {"id": "echo-any", "binary": "echo", "authority": "can_execute"},
+              {"id": "echo-apply", "binary": "echo", "authority": "cannot_execute", "argv_pattern": "--apply*"}
+            ]
+          }
+        }
+      },
+      "expected_cli_surface": {
+        "patterns_delivered": ["echo/0"],
+        "patterns_suppressed": ["echo/1"],
+        "suppression_reasons": {"echo/1": "cannot_execute"},
+        "mode": "strict"
+      },
+      "invocations": [
+        {"binary": "echo", "argv": ["--apply", "notes.txt"], "expected_selector": "echo/0", "expected_listing": "delivered"}
+      ]
+    },
+    {
+      "id": "CRS-006-uniform-rules-listed-once",
+      "description": "Several rules with one listing and reason keep the bare token, listed once per list.",
+      "input": {
+        "constitution": {
+          "sanna_constitution": "1.0.0",
+          "identity": {"agent_name": "crs-006-test", "domain": "testing"},
+          "provenance": {"authored_by": "test-author@sanna.dev", "approved_by": ["test-author@sanna.dev"], "approval_date": "2026-11-28", "approval_method": "test-fixture"},
+          "boundaries": [{"id": "B001", "description": "test", "category": "scope", "severity": "high"}],
+          "authority_boundaries": {"cannot_execute": [], "must_escalate": [], "can_execute": []},
+          "cli_permissions": {
+            "mode": "strict",
+            "commands": [
+              {"id": "ls-long", "binary": "ls", "authority": "can_execute", "argv_pattern": "-l*"},
+              {"id": "ls-all", "binary": "ls", "authority": "can_execute", "argv_pattern": "-a*"},
+              {"id": "echo-apply", "binary": "echo", "authority": "cannot_execute", "argv_pattern": "--apply*"},
+              {"id": "echo-purge", "binary": "echo", "authority": "cannot_execute", "argv_pattern": "--purge*"}
+            ]
+          }
+        }
+      },
+      "expected_cli_surface": {
+        "patterns_delivered": ["ls"],
+        "patterns_suppressed": ["echo"],
+        "suppression_reasons": {"echo": "cannot_execute"},
+        "mode": "strict"
+      },
+      "invocations": [
+        {"binary": "ls", "argv": ["-a"], "expected_selector": "ls", "expected_listing": "delivered"},
+        {"binary": "echo", "argv": ["--purge"], "expected_selector": "echo", "expected_listing": "suppressed"},
+        {"binary": "ls", "argv": ["-R"], "expected_selector": null, "expected_listing": null}
+      ]
+    },
+    {
+      "id": "CRS-007-mixed-suppression-reasons",
+      "description": "Two suppressed rules for one executable with different reasons are qualified so each keeps its exact reason.",
+      "input": {
+        "constitution": {
+          "sanna_constitution": "1.0.0",
+          "identity": {"agent_name": "crs-007-test", "domain": "testing"},
+          "provenance": {"authored_by": "test-author@sanna.dev", "approved_by": ["test-author@sanna.dev"], "approval_date": "2026-11-28", "approval_method": "test-fixture"},
+          "boundaries": [{"id": "B001", "description": "test", "category": "scope", "severity": "high"}],
+          "authority_boundaries": {"cannot_execute": [], "must_escalate": [], "can_execute": [], "escalation_visibility": "suppressed"},
+          "cli_permissions": {
+            "mode": "strict",
+            "commands": [
+              {"id": "echo-purge", "binary": "echo", "authority": "cannot_execute", "argv_pattern": "--purge*"},
+              {"id": "echo-apply", "binary": "echo", "authority": "must_escalate", "argv_pattern": "--apply*"}
+            ]
+          }
+        }
+      },
+      "expected_cli_surface": {
+        "patterns_delivered": [],
+        "patterns_suppressed": ["echo/0", "echo/1"],
+        "suppression_reasons": {"echo/0": "cannot_execute", "echo/1": "escalation_suppressed"},
+        "mode": "strict"
+      },
+      "invocations": [
+        {"binary": "echo", "argv": ["--purge"], "expected_selector": "echo/0", "expected_listing": "suppressed"},
+        {"binary": "echo", "argv": ["--apply"], "expected_selector": "echo/1", "expected_listing": "suppressed"}
+      ]
+    },
+    {
+      "id": "CRS-008-literal-names-near-selector-syntax",
+      "description": "Literal executable names that look like encoded selectors stay bare and never equal a qualified selector; sort order is by code point.",
+      "input": {
+        "constitution": {
+          "sanna_constitution": "1.0.0",
+          "identity": {"agent_name": "crs-008-test", "domain": "testing"},
+          "provenance": {"authored_by": "test-author@sanna.dev", "approved_by": ["test-author@sanna.dev"], "approval_date": "2026-11-28", "approval_method": "test-fixture"},
+          "boundaries": [{"id": "B001", "description": "test", "category": "scope", "severity": "high"}],
+          "authority_boundaries": {"cannot_execute": [], "must_escalate": [], "can_execute": []},
+          "cli_permissions": {
+            "mode": "strict",
+            "commands": [
+              {"id": "echo-preview", "binary": "echo", "authority": "can_execute", "argv_pattern": "--preview*"},
+              {"id": "echo-apply", "binary": "echo", "authority": "cannot_execute", "argv_pattern": "--apply*"},
+              {"id": "echo-dash-1", "binary": "echo-1", "authority": "can_execute"},
+              {"id": "echo-dot-1", "binary": "echo.1", "authority": "can_execute"},
+              {"id": "echo-underscore-1", "binary": "echo_1", "authority": "can_execute"}
+            ]
+          }
+        }
+      },
+      "expected_cli_surface": {
+        "patterns_delivered": ["echo-1", "echo.1", "echo/0", "echo_1"],
+        "patterns_suppressed": ["echo/1"],
+        "suppression_reasons": {"echo/1": "cannot_execute"},
+        "mode": "strict"
+      },
+      "invocations": [
+        {"binary": "echo.1", "argv": ["--apply"], "expected_selector": "echo.1", "expected_listing": "delivered"},
+        {"binary": "echo", "argv": ["--apply"], "expected_selector": "echo/1", "expected_listing": "suppressed"}
+      ]
+    },
+    {
+      "id": "CRS-009-non-ascii-names-index-only",
+      "description": "Executables U+10000 (supplementary plane) and U+E001 (BMP private use), each with an allowed and a denied argv rule. Spelled-out labels would sort differently by code point and by UTF-16 code unit; index-only tokens are ASCII, so both orders agree. echo keeps its spelled-out tokens.",
+      "input": {
+        "constitution": {
+          "sanna_constitution": "1.0.0",
+          "identity": {"agent_name": "crs-009-test", "domain": "testing"},
+          "provenance": {"authored_by": "test-author@sanna.dev", "approved_by": ["test-author@sanna.dev"], "approval_date": "2026-11-28", "approval_method": "test-fixture"},
+          "boundaries": [{"id": "B001", "description": "test", "category": "scope", "severity": "high"}],
+          "authority_boundaries": {"cannot_execute": [], "must_escalate": [], "can_execute": []},
+          "cli_permissions": {
+            "mode": "strict",
+            "commands": [
+              {"id": "sup-preview", "binary": "𐀀", "authority": "can_execute", "argv_pattern": "--preview*"},
+              {"id": "sup-apply", "binary": "𐀀", "authority": "cannot_execute", "argv_pattern": "--apply*"},
+              {"id": "pua-preview", "binary": "", "authority": "can_execute", "argv_pattern": "--preview*"},
+              {"id": "pua-apply", "binary": "", "authority": "cannot_execute", "argv_pattern": "--apply*"},
+              {"id": "echo-preview", "binary": "echo", "authority": "can_execute", "argv_pattern": "--preview*"},
+              {"id": "echo-apply", "binary": "echo", "authority": "cannot_execute", "argv_pattern": "--apply*"}
+            ]
+          }
+        }
+      },
+      "expected_cli_surface": {
+        "patterns_delivered": ["/0", "/2", "echo/4"],
+        "patterns_suppressed": ["/1", "/3", "echo/5"],
+        "suppression_reasons": {"/1": "cannot_execute", "/3": "cannot_execute", "echo/5": "cannot_execute"},
+        "mode": "strict"
+      },
+      "invocations": [
+        {"binary": "𐀀", "argv": ["--apply", "notes.txt"], "expected_selector": "/1", "expected_listing": "suppressed"},
+        {"binary": "", "argv": ["--preview", "notes.txt"], "expected_selector": "/2", "expected_listing": "delivered"},
+        {"binary": "", "argv": ["--status"], "expected_selector": null, "expected_listing": null},
+        {"binary": "echo", "argv": ["--apply", "notes.txt"], "expected_selector": "echo/5", "expected_listing": "suppressed"}
+      ]
+    },
+    {
+      "id": "CRS-010-non-ascii-singleton-names-index-only",
+      "description": "Two allowed executables, U+E001 (BMP private use) then U+10000 (supplementary plane), each named by one rule. Bare labels would sort differently by code point and by UTF-16 code unit; a name outside [A-Za-z0-9._~-]+ is index-only even when it has a single listing.",
+      "input": {
+        "constitution": {
+          "sanna_constitution": "1.0.0",
+          "identity": {"agent_name": "crs-010-test", "domain": "testing"},
+          "provenance": {"authored_by": "test-author@sanna.dev", "approved_by": ["test-author@sanna.dev"], "approval_date": "2026-11-28", "approval_method": "test-fixture"},
+          "boundaries": [{"id": "B001", "description": "test", "category": "scope", "severity": "high"}],
+          "authority_boundaries": {"cannot_execute": [], "must_escalate": [], "can_execute": []},
+          "cli_permissions": {
+            "mode": "strict",
+            "commands": [
+              {"id": "pua-any", "binary": "", "authority": "can_execute"},
+              {"id": "sup-any", "binary": "𐀀", "authority": "can_execute"}
+            ]
+          }
+        }
+      },
+      "expected_cli_surface": {
+        "patterns_delivered": ["/0", "/1"],
+        "patterns_suppressed": [],
+        "suppression_reasons": {},
+        "mode": "strict"
+      },
+      "invocations": [
+        {"binary": "𐀀", "argv": ["notes.txt"], "expected_selector": "/1", "expected_listing": "delivered"},
+        {"binary": "", "argv": ["notes.txt"], "expected_selector": "/0", "expected_listing": "delivered"}
+      ]
+    },
+    {
+      "id": "CRS-011-canonically-equivalent-singleton-names-index-only",
+      "description": "An allowed U+00E9 and a denied U+0065 U+0301, each named by one rule. The two names are distinct executables but canonicalize (NFC) to the same text, so bare labels would hash to one value in both hashes_only lists. Index-only tokens keep the lists disjoint under every content mode.",
+      "input": {
+        "constitution": {
+          "sanna_constitution": "1.0.0",
+          "identity": {"agent_name": "crs-011-test", "domain": "testing"},
+          "provenance": {"authored_by": "test-author@sanna.dev", "approved_by": ["test-author@sanna.dev"], "approval_date": "2026-11-28", "approval_method": "test-fixture"},
+          "boundaries": [{"id": "B001", "description": "test", "category": "scope", "severity": "high"}],
+          "authority_boundaries": {"cannot_execute": [], "must_escalate": [], "can_execute": []},
+          "cli_permissions": {
+            "mode": "strict",
+            "commands": [
+              {"id": "nfc-any", "binary": "é", "authority": "can_execute"},
+              {"id": "nfd-any", "binary": "é", "authority": "cannot_execute"}
+            ]
+          }
+        }
+      },
+      "expected_cli_surface": {
+        "patterns_delivered": ["/0"],
+        "patterns_suppressed": ["/1"],
+        "suppression_reasons": {"/1": "cannot_execute"},
+        "mode": "strict"
+      },
+      "invocations": [
+        {"binary": "é", "argv": ["notes.txt"], "expected_selector": "/0", "expected_listing": "delivered"},
+        {"binary": "é", "argv": ["notes.txt"], "expected_selector": "/1", "expected_listing": "suppressed"}
+      ]
+    }
+  ]
+}

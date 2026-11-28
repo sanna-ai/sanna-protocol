@@ -903,6 +903,79 @@ When `enforcement_surface` is `mixed`, the `surfaces` object MUST
 contain two or more sub-objects (mcp + cli, mcp + http, cli + http,
 or all three).
 
+#### 2.20.4 CLI rule selectors (clarification)
+
+This section records the convention the reference SDK 1.6 writers use
+to meet the existing Section 2.20.3 requirement that no entry appears in
+both cli lists. It adds no reader requirement and no verifier check.
+
+Each entry of the cli surface's `patterns_delivered` and
+`patterns_suppressed`, and each cli `suppression_reasons` key, is a
+*selector* for rules in `cli_permissions.commands`. A rule is listed by
+its own authority. `cannot_execute` is suppressed (reason
+`cannot_execute`). `must_escalate` is suppressed (reason
+`escalation_suppressed`) when `escalation_visibility` is `suppressed`.
+Every other rule is delivered.
+
+A name is *spelled* when it consists only of the unreserved ASCII
+characters `A`-`Z`, `a`-`z`, `0`-`9`, `-`, `.`, `_`, `~`. The selector
+of the rule at 0-based position `i` with executable `b` is:
+
+- `b` (the bare executable), when `b` is spelled and every rule naming
+  `b` has the same listing and reason. Those rules deliberately share
+  the one token, which is listed once;
+- otherwise, when `b` is spelled: `b` + `"/"` + `i` in decimal without
+  leading zeros (for example `echo/1`);
+- otherwise (any other name, including every non-ASCII name, even when
+  a single rule names it): the index-only token `"/"` + `i` (for
+  example `/1`).
+
+A selector appears at most once per list. Rule `id`, `argv_pattern` and
+runtime arguments are not part of a selector, so repeated or missing ids
+cannot make two rules share one. Every qualified selector ends in its
+own rule's unique position, so no two are equal. Schema-valid `binary`
+values cannot contain `/` (`constitution.schema.json`), so a bare
+selector never contains `/` and a qualified selector always does. No
+literal executable name can equal a qualified selector. The reference
+writers also qualify, index-only, a name containing `/` that reaches
+them without validation.
+
+Every selector the reference writers emit, bare or qualified, is
+therefore ASCII and unchanged by Section 2.14 text canonicalization
+(NFC, line endings, whitespace). Code point order and UTF-16 code unit
+order sort them identically, and under `hashes_only` distinct selectors
+hash to distinct values. A non-ASCII label, bare or spelled out, would
+not have these properties: U+10000 beside U+E001 sorts differently in
+the two orders (see Section 3.1.1), and U+00E9 beside U+0065 U+0301
+canonicalizes to one hashed value, so an allowed and a denied rule
+would collide under `hashes_only`. Bare spelled selectors are the
+historical tokens and keep their spelling.
+
+List membership describes declared policy rules. It is not a standalone
+permission over every argument list of an executable. Rules are evaluated
+in declaration order and the first match wins (Section 6.6), so a listed
+rule can be shadowed by an earlier one. An invocation matching no rule
+gets the `cli_permissions.mode` default, whatever list its executable's
+bare selector is in.
+
+The reference SDKs emit a `cli_invocation_anomaly` (Section 2.22) only in
+enforce mode, only with `anomaly_tracking.cli` enabled, only after the
+session manifest was generated and stored, and only when the blocked
+invocation's first-matching rule is suppressed. Its `attempted_command`
+is that rule's selector, treated per Section 2.22.5, so under
+`hashes_only` it equals the hashed manifest entry. A halt from the mode
+default, a CLI invariant or script inspection is not an anomaly. The two
+SDKs differ on a `must_escalate` rule listed as suppressed
+(`escalation_visibility: suppressed`). The Python SDK still raises its
+escalation (`PermissionError`) with a `cli_invocation_escalated` receipt
+and emits no anomaly. The TypeScript SDK blocks the invocation and emits a
+`cli_invocation_anomaly` naming that rule's selector. With
+`escalation_visibility: visible`, both emit `cli_invocation_escalated`.
+
+Readers are unchanged. Historical manifests that use bare executables
+stay valid. A token in both lists still fails Section 2.20.3.
+Cross-SDK vectors: `fixtures/cli-rule-selector-vectors.json`.
+
 ### 2.21 Suppression Reason Enum (v1.5+)
 
 Values for `suppression_reasons[name]` inside the `com.sanna.manifest`
@@ -942,7 +1015,7 @@ contain a `com.sanna.anomaly` object with the following fields:
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `attempted_tool` | string | YES (when event_type=invocation_anomaly) | The MCP tool name the agent attempted to invoke |
-| `attempted_command` | string | YES (when event_type=cli_invocation_anomaly) | The CLI command pattern the agent attempted to invoke |
+| `attempted_command` | string | YES (when event_type=cli_invocation_anomaly) | The CLI rule selector (Section 2.20.4) of the suppressed rule the invocation matched |
 | `attempted_endpoint` | string | YES (when event_type=api_invocation_anomaly) | The HTTP endpoint pattern the agent attempted to invoke |
 | `suppression_basis` | string | YES | How the suppression was determined. Stable enum (Section 2.22.3) |
 
