@@ -35,6 +35,28 @@ No wire format, schema, fingerprint, field-order, or `checks_version` dispatch c
 
 - Ticket ID to be assigned.
 
+## [Unreleased] -- Historical TypeScript SDK 1.0.0 tool_version (reader compatibility)
+
+No `SPEC_VERSION` or `CHECKS_VERSION` change. No fingerprint, signature or writer change.
+
+### Changed
+
+- **`schemas/receipt.schema.json`**: `tool_version` additionally admits the exact string `"sanna-ts/1.0.0"`, the default written by the published TypeScript SDK 1.0.0. A top-level `dependentSchemas` rule admits it only when `spec_version` is `"1.1"` and `checks_version` is `"6"`, the profile that SDK wrote. The bare-semver rule is unchanged for every other value and profile. The rule sits outside `allOf`, so readers that compile only the `allOf` conditionals are unaffected.
+- **Spec Section 2.1**: the `tool_version` row records the exception.
+
+### Added
+
+- **`tests/test_historical_tool_version.py`**: the historical spelling validates on its profile. A bare version on the same profile still validates. The prefixed spelling fails on other profiles, and other prefixed or malformed spellings fail on every profile.
+
+### Compatibility (reader-first)
+
+- Previously rejected genuine TypeScript SDK 1.0.0 receipts now validate. They are verified against their original signed bytes and are never rewritten or re-signed. No previously valid receipt becomes invalid.
+- Other historical prefixed defaults (`sanna-ts/1.1.0`, `sanna-ts/1.3.0`) are not admitted. No genuine signed sample of them has been reviewed.
+
+### Tickets
+
+- Ticket ID to be assigned.
+
 ## [Unreleased] -- CLI manifest rule selectors (clarification)
 
 No `SPEC_VERSION` or `CHECKS_VERSION` change. No schema, fingerprint, signature or verifier change.

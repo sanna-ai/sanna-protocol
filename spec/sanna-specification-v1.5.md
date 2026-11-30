@@ -76,7 +76,7 @@ Every receipt MUST contain the following fields:
 | Field | Type | Description |
 |-------|------|-------------|
 | `spec_version` | string | Specification version (`"1.4"`) |
-| `tool_version` | string | Semver of the tool that generated this receipt |
+| `tool_version` | string | Bare semver of the tool that generated this receipt (e.g. `"1.4.0"`). Historical exception: verifiers MUST accept `"sanna-ts/1.0.0"`, the default written by the published TypeScript SDK 1.0.0, on its exact `spec_version` `"1.1"` / `checks_version` `"6"` profile only, verified against the original signed bytes. Generators MUST NOT emit it. No other prefixed spelling or profile is admitted. |
 | `checks_version` | string | Integer string; increment when check semantics change |
 | `receipt_id` | string | UUID v4 (lowercase hex, dashes) |
 | `receipt_fingerprint` | string | Truncated 16-hex SHA-256 (see Section 4) |
