@@ -3,7 +3,7 @@
 **Status:** Draft
 **Version:** 1.5.0
 **Date:** 2026-04-30
-**Reference implementation:** sanna v1.5.0 (pending SAN-370 cv=10 implementation)
+**Reference implementation:** sanna v1.5.0 (emits `checks_version` `"10"` when `agent_identity` is supplied, `"9"` otherwise; see Section 4.4)
 
 ---
 
@@ -17,8 +17,9 @@ protocol, and the verification protocol.
 
 Conforming implementations produce portable cryptographic receipts
 that third parties can verify offline. The fingerprint algorithm is
-deterministic across implementations using [RFC8785] canonicalization
-and SHA-256 hashing. Receipts may be chained via parent_receipts to
+deterministic across implementations using Sanna Canonical JSON
+(derived from, but not byte-identical to, [RFC8785]; Section 3) and
+SHA-256 hashing. Receipts may be chained via parent_receipts to
 form auditable governance trails.
 
 This specification is published as an open specification for AI
@@ -75,7 +76,7 @@ Every receipt MUST contain the following fields:
 | Field | Type | Description |
 |-------|------|-------------|
 | `spec_version` | string | Specification version (`"1.4"`) |
-| `tool_version` | string | Semver of the tool that generated this receipt |
+| `tool_version` | string | Bare semver of the tool that generated this receipt (e.g. `"1.4.0"`). Historical exception: verifiers MUST accept `"sanna-ts/1.0.0"`, the default written by the published TypeScript SDK 1.0.0, on its exact `spec_version` `"1.1"` / `checks_version` `"6"` profile only, verified against the original signed bytes. Generators MUST NOT emit it. No other prefixed spelling or profile is admitted. |
 | `checks_version` | string | Integer string; increment when check semantics change |
 | `receipt_id` | string | UUID v4 (lowercase hex, dashes) |
 | `receipt_fingerprint` | string | Truncated 16-hex SHA-256 (see Section 4) |
@@ -902,6 +903,79 @@ When `enforcement_surface` is `mixed`, the `surfaces` object MUST
 contain two or more sub-objects (mcp + cli, mcp + http, cli + http,
 or all three).
 
+#### 2.20.4 CLI rule selectors (clarification)
+
+This section records the convention the reference SDK 1.6 writers use
+to meet the existing Section 2.20.3 requirement that no entry appears in
+both cli lists. It adds no reader requirement and no verifier check.
+
+Each entry of the cli surface's `patterns_delivered` and
+`patterns_suppressed`, and each cli `suppression_reasons` key, is a
+*selector* for rules in `cli_permissions.commands`. A rule is listed by
+its own authority. `cannot_execute` is suppressed (reason
+`cannot_execute`). `must_escalate` is suppressed (reason
+`escalation_suppressed`) when `escalation_visibility` is `suppressed`.
+Every other rule is delivered.
+
+A name is *spelled* when it consists only of the unreserved ASCII
+characters `A`-`Z`, `a`-`z`, `0`-`9`, `-`, `.`, `_`, `~`. The selector
+of the rule at 0-based position `i` with executable `b` is:
+
+- `b` (the bare executable), when `b` is spelled and every rule naming
+  `b` has the same listing and reason. Those rules deliberately share
+  the one token, which is listed once;
+- otherwise, when `b` is spelled: `b` + `"/"` + `i` in decimal without
+  leading zeros (for example `echo/1`);
+- otherwise (any other name, including every non-ASCII name, even when
+  a single rule names it): the index-only token `"/"` + `i` (for
+  example `/1`).
+
+A selector appears at most once per list. Rule `id`, `argv_pattern` and
+runtime arguments are not part of a selector, so repeated or missing ids
+cannot make two rules share one. Every qualified selector ends in its
+own rule's unique position, so no two are equal. Schema-valid `binary`
+values cannot contain `/` (`constitution.schema.json`), so a bare
+selector never contains `/` and a qualified selector always does. No
+literal executable name can equal a qualified selector. The reference
+writers also qualify, index-only, a name containing `/` that reaches
+them without validation.
+
+Every selector the reference writers emit, bare or qualified, is
+therefore ASCII and unchanged by Section 2.14 text canonicalization
+(NFC, line endings, whitespace). Code point order and UTF-16 code unit
+order sort them identically, and under `hashes_only` distinct selectors
+hash to distinct values. A non-ASCII label, bare or spelled out, would
+not have these properties: U+10000 beside U+E001 sorts differently in
+the two orders (see Section 3.1.1), and U+00E9 beside U+0065 U+0301
+canonicalizes to one hashed value, so an allowed and a denied rule
+would collide under `hashes_only`. Bare spelled selectors are the
+historical tokens and keep their spelling.
+
+List membership describes declared policy rules. It is not a standalone
+permission over every argument list of an executable. Rules are evaluated
+in declaration order and the first match wins (Section 6.6), so a listed
+rule can be shadowed by an earlier one. An invocation matching no rule
+gets the `cli_permissions.mode` default, whatever list its executable's
+bare selector is in.
+
+The reference SDKs emit a `cli_invocation_anomaly` (Section 2.22) only in
+enforce mode, only with `anomaly_tracking.cli` enabled, only after the
+session manifest was generated and stored, and only when the blocked
+invocation's first-matching rule is suppressed. Its `attempted_command`
+is that rule's selector, treated per Section 2.22.5, so under
+`hashes_only` it equals the hashed manifest entry. A halt from the mode
+default, a CLI invariant or script inspection is not an anomaly. The two
+SDKs differ on a `must_escalate` rule listed as suppressed
+(`escalation_visibility: suppressed`). The Python SDK still raises its
+escalation (`PermissionError`) with a `cli_invocation_escalated` receipt
+and emits no anomaly. The TypeScript SDK blocks the invocation and emits a
+`cli_invocation_anomaly` naming that rule's selector. With
+`escalation_visibility: visible`, both emit `cli_invocation_escalated`.
+
+Readers are unchanged. Historical manifests that use bare executables
+stay valid. A token in both lists still fails Section 2.20.3.
+Cross-SDK vectors: `fixtures/cli-rule-selector-vectors.json`.
+
 ### 2.21 Suppression Reason Enum (v1.5+)
 
 Values for `suppression_reasons[name]` inside the `com.sanna.manifest`
@@ -941,7 +1015,7 @@ contain a `com.sanna.anomaly` object with the following fields:
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `attempted_tool` | string | YES (when event_type=invocation_anomaly) | The MCP tool name the agent attempted to invoke |
-| `attempted_command` | string | YES (when event_type=cli_invocation_anomaly) | The CLI command pattern the agent attempted to invoke |
+| `attempted_command` | string | YES (when event_type=cli_invocation_anomaly) | The CLI rule selector (Section 2.20.4) of the suppressed rule the invocation matched |
 | `attempted_endpoint` | string | YES (when event_type=api_invocation_anomaly) | The HTTP endpoint pattern the agent attempted to invoke |
 | `suppression_basis` | string | YES | How the suppression was determined. Stable enum (Section 2.22.3) |
 
@@ -1065,7 +1139,9 @@ implementation.
 ## 3. Canonicalization
 
 Sanna uses a canonical JSON serialization derived from [RFC8785] (JSON
-Canonicalization Scheme) for all hash computations.
+Canonicalization Scheme) for all hash computations. Sanna Canonical
+JSON is NOT byte-identical to [RFC8785]; in particular its object key
+order differs (Section 3.1.1).
 
 ### 3.1 Sanna Canonical JSON
 
@@ -1077,11 +1153,59 @@ NOT required to NFC-normalize all strings globally; the hashing
 functions handle it.
 
 The canonical form is produced by `json.dumps()` with:
-- `sort_keys=True` -- keys are sorted by byte-wise comparison of their UTF-8 encoded representations, consistent with [RFC8785] section 3.2.3
+- `sort_keys=True` -- keys are sorted by byte-wise comparison of their UTF-8 encoded representations (equivalently, by Unicode code point). This is NOT the [RFC8785] Section 3.2.3 order, which compares UTF-16 code units; see Section 3.1.1
 - `separators=(",", ":")` (no whitespace)
 - `ensure_ascii=False`
 
 The resulting string is encoded as UTF-8 bytes.
+
+#### 3.1.1 Key Order Differs from RFC 8785 (1.5.0-errata-A)
+
+Earlier text of this section described the UTF-8 byte order as
+"consistent with [RFC8785] section 3.2.3". That attribution was wrong
+and is corrected here. The ordering rule itself is unchanged.
+
+- Sanna Canonical JSON orders object keys by the UTF-8 bytes of each
+  key. [RFC8785] Section 3.2.3 orders keys by their UTF-16 code units.
+- The two orders give the same result unless, at the first position
+  where two keys differ, one key has a supplementary-plane character
+  (U+10000 and above, encoded in UTF-16 as surrogates 0xD800-0xDFFF)
+  and the other has a character in U+E000-U+FFFF. Example: UTF-8 order
+  puts U+FF71 before U+1F600, but [RFC8785] puts U+1F600 first.
+- All protocol-defined field names are ASCII, so for those names the
+  two orders are the same. The difference can only appear in object
+  keys taken from caller-supplied content, for example `inputs`,
+  `outputs`, `extensions`, or tool arguments.
+- Because Section 3.1 already requires UTF-8 byte order, a generic
+  [RFC8785] library or a sort that compares UTF-16 code units (for
+  example the default JavaScript `Array.prototype.sort` on strings) does
+  not conform unless it is configured to order keys by UTF-8 bytes.
+
+Compatibility (reader-first): This is a corrected attribution, not a
+new rule. The receipt wire format, fingerprint formula (21 fields at
+`checks_version` `"10"`), field order, and `checks_version` dispatch
+(Section 4.4) are unchanged. Receipts already signed under this rule
+keep their original signatures. They MUST NOT be re-canonicalized or
+re-signed. Verifiers recompute canonical bytes using the UTF-8 byte
+order defined here.
+
+Ordering examples:
+
+- `fixtures/receipt-key-order/utf8-receipt.json` is a signed
+  `checks_version` `"10"` receipt, kept byte-for-byte as signed. Its
+  `extensions` object contains sibling keys where the two orders
+  disagree: supplementary-plane keys (U+10400, U+10000) next to BMP
+  Private Use Area keys (U+E000-U+F8FF). Its `receipt_signature`
+  (`receipt_sig_v1`) is made with the key in
+  `fixtures/receipt-key-order/signer.pub`. It verifies only over
+  canonical bytes in UTF-8 key order; [RFC8785] key order yields
+  different bytes.
+- The vector flagged `rfc8785_key_order_differs` in
+  `fixtures/gateway-input-digest-vectors.json` shows the same
+  difference for a gateway input digest.
+- The `key_ordering` / `unicode_keys` vectors in
+  `fixtures/canonicalization-vectors.json` remain valid but do not
+  distinguish the two orders.
 
 Implementations MUST NOT HTML-escape characters in JSON strings. For
 example, `<` MUST be serialized as `<`, NOT as `\u003c`. Similarly,
@@ -1121,6 +1245,49 @@ default. Implementations in these languages MUST either parse
 numbers as arbitrary-precision (e.g., Go's `json.Number`, Rust's
 `serde_json::Number`) or apply the same integer-conversion logic
 after parsing.
+
+**Portable writer range (1.5.0-errata-A).** The portable writer range
+for JSON integers is:
+
+```text
+-(2^53 - 1) <= n <= 2^53 - 1      i.e.  -9007199254740991 .. 9007199254740991
+```
+
+This is the contiguous interval of integers that IEEE 754 binary64 (the
+TypeScript/JavaScript `number`) is guaranteed to represent exactly and
+uniquely: every integer in it round-trips without loss. It is NOT the
+set of all integers binary64 can represent exactly. Some larger
+magnitudes, such as 2^53 and 2^60, are also exact, but outside the
+interval not every integer is, and distinct integers can collapse to
+the same value. Python `int` is exact at any magnitude.
+
+What this errata does and does not change:
+
+- **Pre-existing protocol requirements (unchanged).** Numbers in signing
+  and hashing contexts follow the rules above, including exact integer
+  handling (cross-language note). Version 1.5 sets no integer magnitude
+  limit, and this errata adds none.
+- **Reference SDK 1.6 writer admission rule.** The coordinated 1.6
+  minor releases of the reference SDKs (`sanna`, `sanna-ts`) will
+  refuse to sign a new receipt whose canonicalized content has an
+  integer outside the range. They fail with an error before signing.
+  They do not round, truncate, clamp, or convert the value to a float
+  or string. This is SDK behavior, not a protocol requirement for other
+  generators.
+- **Application portability guidance (non-normative).** Other
+  generators can apply the same check so that binary64 readers can
+  reproduce their receipts. Applications that need larger magnitudes
+  can encode them as JSON strings.
+- **Readers and existing receipts (unchanged).** `checks_version` does
+  not mark the range and verifiers do not dispatch on it. Verifier
+  acceptance is unchanged. Receipts with integers outside the range stay
+  valid with their original signatures and MUST NOT be re-canonicalized
+  or re-signed. A verifier that parses integers exactly reproduces their
+  canonical bytes. One that cannot do so fails because of its parser
+  limitation, not because the receipt was tampered with.
+- The integer-boundary vectors in `fixtures/canonicalization-vectors.json`,
+  including values outside the range, still define canonicalization
+  and hashing results. They are not rewritten.
 
 ### 3.3 Hash Functions
 
@@ -1194,8 +1361,8 @@ Verifiers MUST dispatch on `checks_version` to determine field count (see Sectio
 | 1 | `correlation_id` | Receipt `correlation_id` field (literal string value). MUST NOT contain the pipe character. |
 | 2 | `context_hash` | Receipt `context_hash` field (64-hex SHA-256 of canonical JSON of `inputs` object) |
 | 3 | `output_hash` | Receipt `output_hash` field (64-hex SHA-256 of canonical JSON of `outputs` object) |
-| 4 | `checks_version` | Receipt `checks_version` field (literal string, currently `"9"`) |
-| 5 | `checks_hash` | `hash_obj()` of checks data array. Each check includes: `check_id`, `passed`, `severity`, `evidence`. When enforcement fields are present (`triggered_by`, `enforcement_level`, `check_impl`, `replayable`), those are included too. `EMPTY_HASH` if checks array is empty. |
+| 4 | `checks_version` | Receipt `checks_version` field (literal string, e.g. `"10"` or `"9"`; see Section 4.4) |
+| 5 | `checks_hash` | `hash_obj()` of checks data array. Each check includes: `check_id`, `passed`, `severity`, `evidence`. When at least one check has a non-null `triggered_by`, every check also includes `triggered_by`, `enforcement_level`, `check_impl`, `replayable` (Section 4.3; explicit-null compatibility in Section 4.3.1). `EMPTY_HASH` if checks array is empty. |
 | 6 | `constitution_hash` | `hash_obj()` of `constitution_ref` object with `constitution_approval` key removed. `EMPTY_HASH` if absent/null. |
 | 7 | `enforcement_hash` | `hash_obj()` of `enforcement` object. `EMPTY_HASH` if absent/null/empty. |
 | 8 | `coverage_hash` | `hash_obj()` of `evaluation_coverage` object. `EMPTY_HASH` if absent/null/empty. |
@@ -1211,7 +1378,7 @@ Verifiers MUST dispatch on `checks_version` to determine field count (see Sectio
 | 18 | `agent_model_hash` | `hash_text()` of `agent_model` string, or `EMPTY_HASH` if null or absent. Both null and absent produce `EMPTY_HASH` -- the fingerprint does not distinguish opt-out from not-captured (see Section 2.18.4). Added in v1.4. |
 | 19 | `agent_model_provider_hash` | `hash_text()` of `agent_model_provider` string, or `EMPTY_HASH` if null or absent. Added in v1.4. |
 | 20 | `agent_model_version_hash` | `hash_text()` of `agent_model_version` string, or `EMPTY_HASH` if null or absent. Added in v1.4. |
-| 21 | `agent_identity_hash` | `hash_obj(agent_identity)` at cv=10. Field absent at cv=9 -- use `EMPTY_HASH` for legacy slot. Added in v1.5 (SAN-370 implements fingerprint update in SDKs). |
+| 21 | `agent_identity_hash` | `hash_obj(agent_identity)` at cv=10. cv=9 receipts have no field 21; they use the 20-field formula. Added in v1.5. |
 
 `EMPTY_HASH` is the SHA-256 digest of zero bytes, used as sentinel for
 absent fields:
@@ -1262,12 +1429,12 @@ fields to 20 fields. Fields 17 (`tool_name_hash`), 18
 `checks_version` incremented to `"9"`. Verifiers MUST dispatch on
 `checks_version` to select the correct field count.
 
-**v1.5 breaking change (spec-ahead-of-impl):** The fingerprint formula
-expands from 20 fields to 21 fields at cv=10. Field 21
-(`agent_identity_hash`) is added for the new `agent_identity` field.
-`checks_version` will be incremented to `"10"` by SAN-370 when SDKs
-implement cv=10 emission. Until SAN-370 lands, no cv=10 receipts exist
-and the 21-field formula is inactive.
+**v1.5 breaking change:** The fingerprint formula expanded from 20
+fields to 21 fields at cv=10. Field 21 (`agent_identity_hash`) is added
+for the new `agent_identity` field. `checks_version` incremented to
+`"10"`. Receipts without `agent_identity` remain at cv=9 and use the
+20-field formula (Section 4.4). Verifiers MUST dispatch on
+`checks_version` to select the correct field count.
 
 The `receipt_fingerprint` is `hash_text(fingerprint_input, truncate=16)` (16 hex chars).
 The `full_fingerprint` is `hash_text(fingerprint_input)` (64 hex chars).
@@ -1300,14 +1467,24 @@ immutable receipt content; the signature covers the full receipt
 ### 4.3 Checks Hash
 
 The `checks_hash` is computed over a list of per-check dicts. Each
-dict contains the following fields (in this exact set):
+dict contains exactly one of the following field sets, and every check
+in the array uses the same set:
 
-**Legacy path** (no constitution): `check_id`, `passed`, `severity`,
-`evidence`.
+**Base set** (legacy path, typically no constitution): `check_id`,
+`passed`, `severity`, `evidence`.
 
-**Constitution-driven path**: `check_id`, `passed`, `severity`,
-`evidence`, `triggered_by`, `enforcement_level`, `check_impl`,
-`replayable`.
+**Expanded set** (constitution-driven path): `check_id`, `passed`,
+`severity`, `evidence`, `triggered_by`, `enforcement_level`,
+`check_impl`, `replayable`.
+
+**Selection rule (normative; clarification).** The expanded set is used
+if and only if at least one check in the `checks` array has a
+`triggered_by` value that is not null. Otherwise the base set is used.
+As in Section 4.1, an explicit `"triggered_by": null` and an omitted
+`triggered_by` key are equivalent for this selection. The path labels
+above describe where each set usually comes from; only this rule
+selects the set. Section 4.3.1 defines the single verifier
+compatibility exception.
 
 Checks MUST be hashed in insertion order (the order they appear in
 the `checks` array). Implementations MUST NOT sort checks before
@@ -1316,11 +1493,45 @@ hashing.
 When a CheckResult field is null, it MUST be included in the hash
 input as the JSON literal `null`, not omitted. For example, a check
 with `evidence: null` MUST produce `{"evidence":null,...}` in the
-canonical JSON, not `{...}` with the key omitted.
+canonical JSON, not `{...}` with the key omitted. In the expanded set,
+a field that a check omits is likewise written as `null`.
+
+#### 4.3.1 Explicit-null `triggered_by` (clarification)
+
+The TypeScript reference SDK, through version 1.6.0, selects the
+expanded set when any check has a `triggered_by` key, including an
+explicit null (the *key-presence convention*). The Python reference SDK
+applies the selection rule in Section 4.3. The two differ only for an
+**ambiguous** `checks` array: an array of objects in which no check has
+a non-null `triggered_by` and at least one check has
+`"triggered_by": null`. For every other array, including mixed arrays
+with at least one non-null `triggered_by`, arrays whose checks all omit
+the key, and empty arrays, both select the same set.
+
+Generators SHOULD apply the Section 4.3 selection rule and SHOULD omit
+`triggered_by`, rather than write null, for a check that has no
+trigger; either avoids the ambiguity. Receipts already signed under the
+key-presence convention remain valid. They MUST NOT be re-fingerprinted
+or re-signed.
+
+For an ambiguous `checks` array only, a verifier MUST accept the stored
+fingerprints when, under the single canonicalization profile selected
+for the receipt, `receipt_fingerprint` AND `full_fingerprint` both
+equal the pair computed with the base set, or both equal the pair
+computed with the expanded set. `full_fingerprint` MUST be present and
+non-empty for an ambiguous array; both values MUST come from the same
+set. A verifier MUST NOT:
+
+1. Apply this alternative to a `checks` array that is not ambiguous.
+2. Combine sets across checks, or across the short and full
+   fingerprints.
+3. Treat it as relaxing any other fingerprint component, the field-count
+   dispatch (Section 4.4), content hashes, schema validation, or
+   signature verification.
 
 ### 4.4 checks_version
 
-The current value of `checks_version` is `"9"`. It is incremented when the
+The current value of `checks_version` is `"10"`. It is incremented when the
 semantics of built-in checks change or the fingerprint algorithm changes in a
 way that alters fingerprints for identical inputs.
 
@@ -1333,7 +1544,7 @@ way that alters fingerprints for identical inputs.
 | `"7"` | (SDK-internal, post-v1.0.0) | Empty-checks fingerprint normalization (SAN-27/SAN-48). Bumped in SDK releases but not reflected in the v1.1 spec document. Any receipt in the wild with `checks_version="7"` uses the 14-field formula. |
 | `"8"` | v1.3.0 | 16-field fingerprint formula (added `enforcement_surface_hash` field 15, `invariants_scope_hash` field 16). Corresponds to two new required top-level fields. |
 | `"9"` | v1.4.0 | 20-field fingerprint formula (added `tool_name_hash` field 17, `agent_model_hash` field 18, `agent_model_provider_hash` field 19, `agent_model_version_hash` field 20). Corresponds to new `tool_name` required field and optional `agent_model*` fields. |
-| `"10"` | v1.5.0 | 21-field fingerprint formula (adds `agent_identity_hash` field 21). Corresponds to new `agent_identity` required field at cv=10. SDKs flip CHECKS_VERSION 9 -> 10 in SAN-370. |
+| `"10"` | v1.5.0 | 21-field fingerprint formula (adds `agent_identity_hash` field 21). Corresponds to new `agent_identity` required field at cv=10. Emitted by the reference SDKs when `agent_identity` is supplied (SAN-370). |
 
 Verifiers MUST treat `checks_version` as an opaque string for equality
 comparison during fingerprint verification. Verifiers MUST dispatch on
@@ -1342,10 +1553,14 @@ comparison during fingerprint verification. Verifiers MUST dispatch on
 Verifiers MUST NOT make behavioral decisions beyond field-count dispatch based on the
 numeric value.
 
-**Note:** SAN-370 ships the actual fingerprint formula update in `receipt.py`
-and `receipt.ts`. This spec section describes what SAN-370 will implement.
-Until SAN-370 lands, no cv=10 receipts exist; the 21-field formula is spec-
-ahead-of-impl.
+**Which value a generator emits:** `"10"` requires `agent_identity`, and
+`agent_identity` MUST be absent below `"10"` (Section 2.19). The Python
+and TypeScript reference SDKs emit `"10"` and the 21-field formula when
+an `agent_identity` is supplied.
+Without `agent_identity`, the reference SDKs emit `checks_version` `"9"`
+and the 20-field formula. Signed cv=10 examples are in
+`fixtures/receipts/` and `fixtures/receipt-key-order/`; cv=9 examples are
+in `fixtures/receipts/archive/v1.4/`.
 
 ### 4.5 Fields NOT in Fingerprint
 
@@ -1797,8 +2012,29 @@ args_clean = {"query": "test"}
 input_obj = {"args": {"query": "test"}, "tool": "API-post-search"}
 canonical = '{"args":{"query":"test"},"tool":"API-post-search"}'
 input_hash = SHA-256(canonical.encode("utf-8"))
-         = "5f2b9d..."  (64 hex chars)
+           = "38165c1a42d1aa6d7c193b81927afeb2569fb83fce22e11e5b5e54f7340cd313"
 ```
+
+Input digest properties (normative; restated in 1.5.0-errata-A, not
+changed):
+
+1. `input_obj` has exactly two members, `args` and `tool`. Because of
+   key sorting, its canonical form always begins with `{"args":` and
+   ends with the `tool` member.
+2. `args` is the tool arguments object with only the top-level
+   `_justification` key removed. When no other arguments remain,
+   `args` is `{}`. Every other key and value is kept, and array
+   element order is preserved.
+3. Object keys are sorted at every depth by UTF-8 bytes (Section 3.1).
+   This is not the [RFC8785] order (Section 3.1.1).
+4. Numbers follow Section 3.2.
+5. The digest is the lowercase 64-hex SHA-256 of the UTF-8 canonical
+   bytes, with no prefix (Section 7.1). At the gateway boundary,
+   `action_hash` equals `input_hash` (Section 7.5).
+
+Preimage vectors: `fixtures/gateway-input-digest-vectors.json`. A
+generator that follows the rules above reproduces each vector's
+`expected_canonical_json` byte-for-byte and its `expected_input_hash`.
 
 **`reasoning_hash`:**
 ```text
@@ -1870,7 +2106,7 @@ Where:
 - `cwd` is the absolute path of the current working directory.
 - `env_keys` is a sorted (lexicographic, case-sensitive) array of environment variable names. Values are excluded (may contain secrets).
 
-Canonical JSON key ordering (per [RFC8785], alphabetical): `args`, `command`, `cwd`, `env_keys`.
+Canonical JSON key ordering (per Section 3.1, UTF-8 byte order): `args`, `command`, `cwd`, `env_keys`.
 
 **`reasoning_hash`:**
 Same as Section 7.2. SHA-256 of the justification string, or SHA-256 of empty bytes if no justification.
@@ -2383,13 +2619,16 @@ An implementation claiming to be a compatible generator MUST:
    schema (`receipt.schema.json`).
 2. Compute fingerprints using the field count appropriate for the
    receipt's `checks_version` as specified in Section 4.1 and Section 4.4:
-   - `checks_version` = `"9"` or higher -> 20-field formula
+   - `checks_version` = `"10"` or higher -> 21-field formula
+   - `checks_version` = `"9"` -> 20-field formula
    - `checks_version` = `"8"` -> 16-field formula
    - `checks_version` = `"6"` or `"7"` -> 14-field formula
    - `checks_version` = `"5"` -> 12-field formula
    Generators producing v1.4 receipts MUST use `checks_version="9"` and
-   the 20-field formula. Generators MUST produce identical fingerprints
-   for identical receipt content.
+   the 20-field formula. Generators emitting `agent_identity` MUST use
+   `checks_version="10"` and the 21-field formula; generators with no
+   agent identity MUST NOT use `"10"` (Section 4.4). Generators MUST
+   produce identical fingerprints for identical receipt content.
 3. Use Sanna Canonical JSON (Section 3.1) for all hash computations,
    including content hashes, checks hash, and fingerprint components.
 4. Generate UUID v4 `receipt_id` values ([RFC4122], lowercase hex with
@@ -2417,6 +2656,9 @@ An implementation claiming to be a compatible generator MUST:
     `agent_model_provider`, or `agent_model_version`, honor the tri-valued
     semantics defined in Section 2.18.4. Use null for explicit opt-out;
     omit the key entirely when the information was not captured.
+12. Order object keys by UTF-8 bytes, as item 3 already requires
+    (Section 3.1). A generic [RFC8785] canonicalizer does not conform
+    (Section 3.1.1). See the ordering examples listed in Section 3.1.1.
 
 ### 13.2 Compatible Verifier
 
@@ -2426,7 +2668,8 @@ An implementation claiming to be a compatible verifier MUST:
    count before recomputing fingerprints (Section 4.4). A verifier that
    uses a fixed field count regardless of `checks_version` is NOT
    conformant. Specifically:
-   - Integer value of `checks_version` >= 9 -> use 20-field formula
+   - Integer value of `checks_version` >= 10 -> use 21-field formula
+   - Integer value = 9 -> use 20-field formula
    - Integer value = 8 -> use 16-field formula
    - Integer value = 6 or 7 -> use 14-field formula
    - Integer value = 5 -> use 12-field formula
@@ -2442,6 +2685,9 @@ An implementation claiming to be a compatible verifier MUST:
 6. At `checks_version >= 9`: verify the cross-field consistency rule
    (Section 4.6) and verify that `tool_name` is present and is a
    registered enum value.
+7. Select the checks-hash field set by the Section 4.3 selection rule,
+   and for an ambiguous `checks` array accept exactly the two pairs
+   permitted by Section 4.3.1, with both fingerprints required.
 
 A compatible verifier MUST NOT:
 
@@ -2551,7 +2797,7 @@ Sanna Protocol v1.5 implements AARM Core (R1-R6) conformance, mechanically verif
 Manifest implements the Composition layer (GCD reference model Layer 3) that AARM v1.0 does not address. R7 (semantic distance) and R9 (JIT credentials) are addressed in future protocol versions.
 
 Sanna receipts exceed AARM R5 on three axes:
-- Offline third-party verifiability via Ed25519 + [RFC8785] + 21-field fingerprint (cv=10)
+- Offline third-party verifiability via Ed25519 + Sanna Canonical JSON (Section 3.1, [RFC8785]-derived) + 21-field fingerprint (cv=10)
 - Hash-chained `parent_receipts` for cross-receipt integrity
 - Model-identity binding (`agent_model`, `agent_model_provider`, `agent_model_version` fields)
 
@@ -2621,7 +2867,7 @@ Sanna implements requirements that AARM v1.0 does not enumerate:
 - **Operator/agent credential isolation** (PRD AC-5): a SOC 2 CC6.1 / ISO 42001 access-control exceedance over R6.
 - **Static composition** (G1 D10): pre-execution capability filtering at session start; consistent with the R9 JIT-credentials gap.
 - **Hash-chained `parent_receipts`** (Section 2.10): cross-receipt integrity beyond R5's per-receipt scope.
-- **Offline third-party verifiability** (Section 5): Ed25519 signatures + [RFC8785] canonical JSON allow auditors to verify receipts without contacting Sanna infrastructure.
+- **Offline third-party verifiability** (Section 5): Ed25519 signatures + Sanna Canonical JSON (Section 3.1, [RFC8785]-derived) allow auditors to verify receipts without contacting Sanna infrastructure.
 
 These are normative requirements within the Sanna Protocol; they are exceedances when measured against AARM v1.0.
 
@@ -2729,6 +2975,7 @@ A PASS exit code (0) means the receipt set is AARM Core conformant. A PARTIAL ex
 | 1.4.0 | 1.4.0 | **New required field `tool_name`** (required at cv>=9): enum `"sanna"` \| `"sanna-ts"`. Separates SDK identity from SDK version -- `tool_version` stays bare semver; `tool_name` is a registered enum. Third-party SDKs register values via spec PR. Participates in fingerprint (field 17). **New optional agent-model fields** `agent_model`, `agent_model_provider`, `agent_model_version` (all string or null): capture the LLM model running when the receipt was generated. Nullable for explicit opt-out; absent = not captured. Tri-valued absent/null/string semantics are normative (Section 2.18.4); aggregators MUST NOT conflate absent with null. Participate in fingerprint at fields 18-20 (EMPTY_HASH for null or absent). **`checks_version` incremented to `"9"`**, fingerprint formula expanded from 16 to 20 fields. **JSON Schema `$id` bumped to `receipt/v1.4.json`.** **Section 13 rewritten** to describe cv-based dispatch for both generators and verifiers (closes stale 14-field reference -- Codex F-013). SAN-222. |
 | 1.5.0 | 1.5.0 | **New required field `agent_identity`** at cv=10 (Section 2.19): binds the receipt to AARM R6 identity layers (`agent_session_id` REQUIRED; `human_principal`, `service_account`, `role`, `privilege_scope` OPTIONAL). Participates in fingerprint at field 21 (`agent_identity_hash = hash_obj(agent_identity)`). **`checks_version` incremented to `"10"`**, fingerprint formula expanded from 20 to 21 fields. **JSON Schema `$id` bumped to `receipt/v1.5.json`**. **MODIFY decision parameter recording** (Section 2.7): `tool_input_original`, `tool_input_transformed`, `transformations_applied` recorded inside `authority_decisions[i]` for `modify_with_constraints` decisions (no fingerprint formula change; per-decision fields hash via `authority_hash`). **CV9_LEGACY-prefixed verifier warning** for cv=9 receipts (partial R6 conformance only; receipts remain valid). **New Section 14 "AARM Conformance and Mapping"**: public conformance claim text, decision-enum mapping (Sanna<->AARM R4), receipt-field mapping (R5), Manifest framing as Layer 3 (Composition), R7/R9 gap acknowledgment, R5/R6 exceedances. SAN-204, SAN-369, SAN-370, SAN-371, SAN-361. |
 | 1.5.0 | 1.5.0 | **Additive fields within v1.5 (SAN-647):** optional `enforcement.halt_reason` (enum: `constitution_revoked`, `constitution_status_unavailable`) and optional `enforcement.constitution_status_evidence` (constitution_policy_hash, version, status_observed enum, status_checked_at, status_etag, activated_at, revoked_at). Signature-protected; not in fingerprint (checks_version unchanged; SDK fingerprint contributors unchanged). New Section 2.23 "Constitution Status Evidence" with 60-second freshness rule for the constitution_revoked path and CFC-C hash-equality binding rule. Section 4.6 extended with CFC-A, CFC-B, CFC-C, CFC-D cross-field consistency rules (CFC-A, CFC-B, CFC-D encoded in schema; CFC-C verifier-side only). New Appendix H "Constitution Status Endpoint Contract." Unblocks SAN-568. |
+| 1.5.0 (errata A) | -- | **1.5.0-errata-A (no SPEC_VERSION / CHECKS_VERSION change):** Section 3.1 corrected: Sanna Canonical JSON sorts keys by UTF-8 bytes, NOT the [RFC8785] Section 3.2.3 UTF-16 code-unit order (new Section 3.1.1). The rule is unchanged; only the attribution was wrong. Section 3.2 documents the +/-(2^53 - 1) portable writer range as the reference SDK 1.6 writer admission rule and non-normative portability guidance; it adds no protocol requirement, and verifier acceptance and original signatures of existing receipts are unchanged. Section 7.2 restates the gateway input digest properties and adds `fixtures/gateway-input-digest-vectors.json`. Section 3.1.1 cites `fixtures/receipt-key-order/` as a signed ordering example. Section 7.6 attribution corrected. Section 13.1 item 12 added. The 21-field cv=10 fingerprint formula, field order, and `checks_version` dispatch are unchanged. See CHANGELOG `[1.5.0-errata-A]`. |
 
 ---
 

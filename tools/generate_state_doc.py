@@ -89,6 +89,21 @@ def get_checks_version(root: Path) -> str:
     return "(unknown)"
 
 
+def get_no_identity_checks_version(root: Path) -> str:
+    """Extract the checks_version emitted without agent_identity (spec Section 4.4)."""
+    _, spec_filename = get_spec_version(root)
+    spec_path = root / spec_filename
+    if spec_path.exists():
+        text = spec_path.read_text()
+        m = re.search(
+            r'Without `agent_identity`, the reference SDKs emit `checks_version` `"([0-9]+)"`',
+            text,
+        )
+        if m:
+            return m.group(1)
+    return "(unknown)"
+
+
 def get_schemas(root: Path) -> list[str]:
     """List schema basenames via git ls-files.
 
@@ -156,6 +171,7 @@ def get_latest_changelog(root: Path) -> str:
 def generate_body(root: Path) -> str:
     spec_version, spec_filename = get_spec_version(root)
     checks_version = get_checks_version(root)
+    no_identity_checks_version = get_no_identity_checks_version(root)
     schemas = get_schemas(root)
     fixture_count = count_fixtures(root)
     vector_counts = get_vector_counts(root)
@@ -170,7 +186,8 @@ def generate_body(root: Path) -> str:
         "## Version",
         "",
         f"Spec version: **{spec_version}** (`{spec_filename}`)",
-        f"checks_version: **\"{checks_version}\"** (current default)",
+        f"checks_version: **\"{checks_version}\"** (current; requires `agent_identity`)",
+        f"checks_version without `agent_identity`: **\"{no_identity_checks_version}\"** (reference SDK default)",
         "",
         "## Schemas",
         "",

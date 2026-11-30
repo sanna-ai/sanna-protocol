@@ -69,6 +69,10 @@ Tests `generate_manifest()` content correctness. Each vector specifies a constit
 
 References: SAN-376 (this fixture), SAN-202 (Python manifest origin), SAN-203 (TS manifest origin), SAN-206 (Python content assertions), SAN-209 (TS content assertions). Spec: v1.5 Section 2.20 (com.sanna.manifest extension), Section 2.21 (suppression_reason enum).
 
+### `cli-rule-selector-vectors.json` (spec section 2.20.4)
+
+Positive vectors for the reference SDK 1.6 CLI session manifest selector convention. Each vector gives a constitution dict and `expected_cli_surface`: the exact `surfaces.cli` that `generate_manifest(constitution, surfaces=["cli"])` must produce under `content_mode` full/unset. Each also lists `invocations` (`binary`, `argv`). For each one, `expected_selector` is the selector of the evaluator's first-matching rule, or `null` when the mode default applies, and `expected_listing` is the manifest list containing it. Covers allowed and denied argv patterns on one executable, a single conditional rule under the permissive default, both escalation visibilities, first-match order, uniform rules listed once, mixed suppression reasons, literal names that look like selectors, index-only tokens for non-ASCII names whose code point and UTF-16 orders differ (U+10000 beside U+E001, with mixed listings and as single-rule allows), and index-only tokens for single-rule names that canonicalize to the same text (U+00E9 allowed beside U+0065 U+0301 denied). CRS-001 also pins the redacted surface. Validated in this repo by `tests/test_cli_rule_selector_vectors.py`. SDK consumption from `spec/fixtures/` follows a submodule pin bump. Until then the SDK regression tests carry the same vectors inline.
+
 ### `authority-matching-vectors.json`
 
 Tests `evaluate_authority()` pattern-matching correctness across both SDKs. Each vector specifies a pattern, an action, an expected boolean match result, and a rationale. Used by SAN-224 to enforce cross-SDK normalizer parity.
@@ -76,6 +80,14 @@ Tests `evaluate_authority()` pattern-matching correctness across both SDKs. Each
 ### `multi-surface-vectors.json`
 
 Tests canonical-JSON hash computation for CLI input objects across both SDKs. Each vector specifies an input dict and the expected canonical JSON serialization plus SHA-256 hash. Used by SAN-186 (multi-surface receipt hashing).
+
+### `gateway-input-digest-vectors.json` (spec section 7.2; 1.5.0-errata-A)
+
+Gateway-boundary Receipt Triad input digest preimage vectors. Each vector gives a `tool_name` and raw `args`, which may include `_justification`. It also gives the expected `input_obj` (`{"args": ..., "tool": ...}` with only the top-level `_justification` removed), the exact `expected_canonical_json`, and `expected_input_hash`: `input_hash` (and `action_hash` at the gateway boundary), the lowercase 64-hex SHA-256 of the UTF-8 bytes of `expected_canonical_json`. The vectors cover nested key sorting, empty `args`, non-ASCII values, the portable writer range bounds ±(2^53 − 1), and one key set flagged `rfc8785_key_order_differs`. For that set, UTF-8 byte order (Sanna) and RFC 8785 UTF-16 code-unit order disagree. Validated in this repo by `tests/test_gateway_input_digest_vectors.py`. SDK consumption (sanna-repo, sanna-ts) is a follow-up.
+
+### `receipt-key-order/` (spec section 3.1.1; 1.5.0-errata-A)
+
+Signed ordering example. `utf8-receipt.json` is a signed `checks_version` `"10"` receipt, kept byte-for-byte as signed (do not reformat, re-canonicalize, or re-sign). Its `extensions` contain sibling keys whose UTF-8 byte order and RFC 8785 UTF-16 order differ (supplementary-plane keys next to Private Use Area keys). `signer.pub` is the original Ed25519 public key (SubjectPublicKeyInfo PEM) for its `receipt_signature`. Verification succeeds only with UTF-8 byte key order. No private key is committed.
 
 ### `gateway-redaction-vectors.json` (spec section 2.11 cross-SDK conformance)
 

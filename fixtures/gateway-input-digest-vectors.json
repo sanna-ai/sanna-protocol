@@ -1,0 +1,115 @@
+{
+  "description": "Gateway-boundary Receipt Triad input digest preimage vectors (spec Section 7.2; key order per Section 3.1; number rules per Section 3.2). For each vector a conformant implementation MUST remove the top-level _justification key from args, build input_obj = {\"tool\": tool_name, \"args\": args_without_justification}, serialize it with Sanna Canonical JSON, and produce expected_canonical_json byte-for-byte. expected_input_hash is input_hash (and action_hash at the gateway boundary): the lowercase 64-hex SHA-256 of the UTF-8 bytes of expected_canonical_json. String values are written with JSON \\u escapes so the exact code points are unambiguous in review.",
+  "spec_section": "7.2",
+  "errata": "1.5.0-errata-A",
+  "vectors": [
+    {
+      "description": "Spec Section 7.2 normative example: _justification removed, keys sorted",
+      "tool_name": "API-post-search",
+      "args": {
+        "query": "test",
+        "_justification": "looking for data"
+      },
+      "expected_input_obj": {
+        "args": {
+          "query": "test"
+        },
+        "tool": "API-post-search"
+      },
+      "expected_canonical_json": "{\"args\":{\"query\":\"test\"},\"tool\":\"API-post-search\"}",
+      "expected_input_hash": "38165c1a42d1aa6d7c193b81927afeb2569fb83fce22e11e5b5e54f7340cd313"
+    },
+    {
+      "description": "No justification; nested object keys sorted at every depth; array order preserved",
+      "tool_name": "API-patch-page",
+      "args": {
+        "properties": {
+          "title": "Q3 plan",
+          "archived": false
+        },
+        "page_id": "abc123",
+        "tags": ["b", "a"]
+      },
+      "expected_input_obj": {
+        "args": {
+          "page_id": "abc123",
+          "properties": {
+            "archived": false,
+            "title": "Q3 plan"
+          },
+          "tags": ["b", "a"]
+        },
+        "tool": "API-patch-page"
+      },
+      "expected_canonical_json": "{\"args\":{\"page_id\":\"abc123\",\"properties\":{\"archived\":false,\"title\":\"Q3 plan\"},\"tags\":[\"b\",\"a\"]},\"tool\":\"API-patch-page\"}",
+      "expected_input_hash": "7cfa7a90dacb61b5140461eef218c898705211253bc3fa6a643a059bfab0cd85"
+    },
+    {
+      "description": "Only _justification supplied: args becomes an empty object",
+      "tool_name": "list-files",
+      "args": {
+        "_justification": "refresh the listing"
+      },
+      "expected_input_obj": {
+        "args": {},
+        "tool": "list-files"
+      },
+      "expected_canonical_json": "{\"args\":{},\"tool\":\"list-files\"}",
+      "expected_input_hash": "2c68fb0f28f7aa8345af717128492b3bef87285095b65e3ad5339fc6ebf01189"
+    },
+    {
+      "description": "Non-ASCII string value emitted as literal UTF-8 (ensure_ascii=False)",
+      "tool_name": "search",
+      "args": {
+        "q": "日本語"
+      },
+      "expected_input_obj": {
+        "args": {
+          "q": "日本語"
+        },
+        "tool": "search"
+      },
+      "expected_canonical_json": "{\"args\":{\"q\":\"日本語\"},\"tool\":\"search\"}",
+      "expected_input_hash": "ccdcc4b438a6c1c402b28a475440dfaf02653507cd9c1cc831ee3306d3e7d819"
+    },
+    {
+      "description": "Keys sorted by UTF-8 bytes (Section 3.1), not RFC 8785 UTF-16 code units: U+FF71 sorts before U+1F600 here, whereas RFC 8785 would place U+1F600 (surrogate 0xD83D) first",
+      "tool_name": "translate",
+      "args": {
+        "😀": "grin",
+        "ｱ": "a",
+        "z": "last"
+      },
+      "expected_input_obj": {
+        "args": {
+          "z": "last",
+          "ｱ": "a",
+          "😀": "grin"
+        },
+        "tool": "translate"
+      },
+      "expected_canonical_json": "{\"args\":{\"z\":\"last\",\"ｱ\":\"a\",\"😀\":\"grin\"},\"tool\":\"translate\"}",
+      "expected_input_hash": "6571f343aab7951ba990e97eeb584c47e4ec2be0f2404c241ada49f61a4f2f87",
+      "rfc8785_key_order_differs": true
+    },
+    {
+      "description": "Integers at the portable writer range bounds +/-(2^53-1) (Section 3.2) serialize exactly",
+      "tool_name": "query-records",
+      "args": {
+        "offset": -9007199254740991,
+        "limit": 9007199254740991,
+        "page": 0
+      },
+      "expected_input_obj": {
+        "args": {
+          "limit": 9007199254740991,
+          "offset": -9007199254740991,
+          "page": 0
+        },
+        "tool": "query-records"
+      },
+      "expected_canonical_json": "{\"args\":{\"limit\":9007199254740991,\"offset\":-9007199254740991,\"page\":0},\"tool\":\"query-records\"}",
+      "expected_input_hash": "0d38bdb327fe738c1eb74802e75978a7b576570cd17532bba6616e893cce3c4d"
+    }
+  ]
+}

@@ -1,3 +1,105 @@
+## [1.5.0-errata-A] -- Unreleased (publication date set at merge)
+
+No `SPEC_VERSION` or `CHECKS_VERSION` change; see VERSIONING.md "Errata".
+No wire format, schema, fingerprint, field-order, or `checks_version` dispatch change.
+
+### Changed
+
+- **Spec Section 3.1 / new 3.1.1: key-order attribution corrected.** Sanna Canonical JSON sorts object keys by UTF-8 bytes (Unicode code point order). The previous text called this "consistent with [RFC8785] section 3.2.3". That was wrong: RFC 8785 sorts by UTF-16 code units. The orders differ only when, at the first differing position, one key has a supplementary-plane character and the other has a character in U+E000-U+FFFF. All protocol-defined field names are ASCII, so only caller-supplied keys (`inputs`, `outputs`, `extensions`, tool arguments) are affected. The rule is unchanged. Section 7.6, the abstract, Section 14, `README.md`, `docs/protocol-comparison.md`, `docs/threat-model.md`, and `docs/implementers-guide.md` are corrected to match. The implementers guide no longer recommends the RFC 8785 `canonicalize` npm package.
+- **Spec Section 3.2: portable writer range ±(2^53 - 1).** Documented as the reference SDK 1.6 writer admission rule (refuse to sign, never round, truncate, clamp, or stringify) and as non-normative portability guidance for other generators. The range is the contiguous interval of integers that binary64 represents exactly and uniquely. It is not the set of all exactly representable integers. This errata adds no protocol requirement for v1.5 generators.
+- **Spec Section 7.2: gateway input digest properties restated** (unchanged rules): `input_obj` has exactly `args` and `tool`; only the top-level `_justification` is removed; keys are sorted at every depth per Section 3.1; numbers follow Section 3.2; the digest is lowercase 64-hex SHA-256 of the UTF-8 canonical bytes; at the gateway, `action_hash == input_hash`. The worked example now shows its full digest.
+- **Spec Section 13.1 item 12** and a **Section 15 version-history row** record the above.
+
+### Added
+
+- **`fixtures/gateway-input-digest-vectors.json`**: 6 gateway input preimage vectors (`_justification` removal, nested sort, empty args, non-ASCII value, range bounds, and one UTF-8-vs-UTF-16 key-order vector). Each pins `expected_input_obj`, `expected_canonical_json`, and `expected_input_hash` (SHA-256).
+- **`fixtures/receipt-key-order/utf8-receipt.json`** and **`signer.pub`**: a signed cv=10 receipt and its original public key, cited in spec Section 3.1.1 as a signed ordering example. No private key is included.
+- **`tests/test_gateway_input_digest_vectors.py`**: checks the fixture against the Section 3.1 reference canonicalization and the exact pinned digests.
+
+### Compatibility (reader-first)
+
+- Verifiers need no change. They keep accepting existing receipts and verify them against their **original signatures**. Receipts MUST NOT be re-canonicalized or re-signed.
+- Reference SDK writers adopt the range check and consume the new fixture in the coordinated 1.6 minor release.
+- Existing fixtures, archives, and `canonicalization-vectors.json` (including out-of-range integer vectors) are not modified.
+
+### Migration (third-party implementers)
+
+- Required by v1.5 as already written: if you canonicalize with a generic RFC 8785 library or a UTF-16 code-unit sort, switch to UTF-8 byte / code point key order. Check your output against the `rfc8785_key_order_differs` vector and `fixtures/receipt-key-order/`.
+- Optional portability guidance: rejecting integers outside ±(2^53 - 1) before signing keeps your receipts reproducible by binary64 readers.
+
+### Verification status
+
+- Round-trip validation against the Python and TypeScript SDKs (VERSIONING.md Gate 2) is **pending**. Do not mark this errata published until both SDK 1.6 writers pass the new fixture and enforce the range.
+
+### Tickets
+
+- Ticket ID to be assigned.
+
+## [Unreleased] -- Historical TypeScript SDK 1.0.0 tool_version (reader compatibility)
+
+No `SPEC_VERSION` or `CHECKS_VERSION` change. No fingerprint, signature or writer change.
+
+### Changed
+
+- **`schemas/receipt.schema.json`**: `tool_version` additionally admits the exact string `"sanna-ts/1.0.0"`, the default written by the published TypeScript SDK 1.0.0. A top-level `dependentSchemas` rule admits it only when `spec_version` is `"1.1"` and `checks_version` is `"6"`, the profile that SDK wrote. The bare-semver rule is unchanged for every other value and profile. The rule sits outside `allOf`, so readers that compile only the `allOf` conditionals are unaffected.
+- **Spec Section 2.1**: the `tool_version` row records the exception.
+
+### Added
+
+- **`tests/test_historical_tool_version.py`**: the historical spelling validates on its profile. A bare version on the same profile still validates. The prefixed spelling fails on other profiles, and other prefixed or malformed spellings fail on every profile.
+
+### Compatibility (reader-first)
+
+- Previously rejected genuine TypeScript SDK 1.0.0 receipts now validate. They are verified against their original signed bytes and are never rewritten or re-signed. No previously valid receipt becomes invalid.
+- Other historical prefixed defaults (`sanna-ts/1.1.0`, `sanna-ts/1.3.0`) are not admitted. No genuine signed sample of them has been reviewed.
+
+### Tickets
+
+- Ticket ID to be assigned.
+
+## [Unreleased] -- Explicit-null `triggered_by` check-field selection (clarification)
+
+No `SPEC_VERSION` or `CHECKS_VERSION` change. No schema, wire format, field-order or `checks_version` dispatch change. No writer change.
+
+### Changed
+
+- **Spec Section 4.3: selection rule stated.** The expanded check field set is used if and only if at least one check has a non-null `triggered_by`. An explicit null and an omitted key are equivalent, as Section 4.1 already requires for fingerprint inputs. The former "legacy path" and "constitution-driven path" labels did not say how to treat an explicit null. Section 4.1 field 5 and the implementers guide now say the same.
+- **Spec Section 4.3.1 (new): explicit-null compatibility.** The TypeScript reference SDK through 1.6.0 selects the expanded set when a `triggered_by` key is present, even if null. That differs from the rule only for an *ambiguous* `checks` array (no non-null `triggered_by`, at least one explicit null). For that array only, verifiers accept the stored fingerprints if the short and full fingerprints both equal the base-set pair, or both equal the expanded-set pair, under the receipt's selected canonicalization profile. `full_fingerprint` is required in that case. No other formula variant is permitted.
+- **Spec Section 13.2 item 7** records the verifier requirement.
+
+### Compatibility (verifier-first)
+
+- Python readers previously rejected genuine TypeScript 1.6.0 receipts with an explicit-null trigger (fingerprint mismatch). They now accept them with their original signatures. TypeScript readers additionally accept an ambiguous receipt fingerprinted under the selection rule.
+- Receipts with any non-null `triggered_by`, or with no explicit null, are verified exactly as before.
+- Writers are unchanged. Generators SHOULD omit `triggered_by` instead of writing null. Existing receipts MUST NOT be re-fingerprinted or re-signed.
+
+### Tickets
+
+- Ticket ID to be assigned.
+
+## [Unreleased] -- CLI manifest rule selectors (clarification)
+
+No `SPEC_VERSION` or `CHECKS_VERSION` change. No schema, fingerprint, signature or verifier change.
+
+### Changed
+
+- **Spec Section 2.20.4 (new): CLI rule selectors.** Records the reference SDK 1.6 writer convention for meeting the existing Section 2.20.3 disjoint-list requirement. It adds no reader requirement and no verifier check. An unreserved ASCII executable name (`[A-Za-z0-9._~-]+`) whose rules all share one listing and reason keeps its bare name, which is the historical token; those rules deliberately share it. Otherwise each of its rules is qualified by its 0-based position in `cli_permissions.commands`: `<binary>/<index>` when the name is unreserved ASCII (e.g. `echo/1`), else the index-only token `/<index>`, including for a non-ASCII name only one rule uses. Every emitted selector is therefore ASCII and canonicalization-invariant. Code point and UTF-16 sorts agree on them, and `hashes_only` keeps them distinct. Each selector is listed once. Previously one executable with allowed and denied argv patterns produced a manifest listing it in both lists, which every strict verifier rejects. The section also states that list membership describes declared rules, not a standalone permission over all arguments. It says when each reference SDK emits a `cli_invocation_anomaly`, including how Python and TypeScript differ on a suppressed `must_escalate` rule.
+- **Spec Section 2.22.2:** `attempted_command` described as that selector.
+
+### Added
+
+- **`fixtures/cli-rule-selector-vectors.json`**: 11 positive cross-SDK vectors (CRS-001 to CRS-011). CRS-009 pairs a supplementary-plane name (U+10000) with a BMP private-use name (U+E001), each with an allowed and a denied rule. Spelled-out labels for these names would sort differently in Python and JavaScript readers. CRS-010 covers the same two names as single-rule allows, whose bare labels would sort differently too. CRS-011 pairs an allowed U+00E9 with a denied U+0065 U+0301, whose bare labels would collide under `hashes_only`.
+- **`tests/test_cli_rule_selector_vectors.py`**: checks the vectors against an independent reference derivation and the Section 2.20.3 invariants, with lists sorted under both code point and UTF-16 order.
+
+### Compatibility (reader-first)
+
+- Readers need no change. Historical manifests stay valid. Overlapping historical manifests stay rejected.
+- Writers change only for policies where an executable's rules differ in listing or reason (now qualified), or where several rules repeat one token (now listed once). Bare tokens keep their historical spelling.
+
+### Tickets
+
+- Ticket ID to be assigned.
+
 ## [Unreleased] -- 2026-06-03 (SAN-765)
 
 ### Changed
