@@ -130,8 +130,15 @@ fingerprint_input = '|'.join([
 
 Hash each check as a dict with a specific field set:
 
-- **Without constitution:** `check_id`, `passed`, `severity`, `evidence`
-- **With constitution:** add `triggered_by`, `enforcement_level`, `check_impl`, `replayable`
+- **Base set:** `check_id`, `passed`, `severity`, `evidence`
+- **Expanded set:** add `triggered_by`, `enforcement_level`, `check_impl`, `replayable`
+
+Use the expanded set for every check if and only if at least one check has a
+non-null `triggered_by`. An explicit `"triggered_by": null` counts the same as
+an omitted key. When a check has no trigger, omit `triggered_by` rather than
+writing null. Verifiers: see spec Section 4.3.1 for the one bounded
+compatibility case, where every `triggered_by` is null or omitted and at least
+one is an explicit null.
 
 Hash checks in insertion order (do NOT sort). Null fields must be included
 as JSON `null` (not omitted).

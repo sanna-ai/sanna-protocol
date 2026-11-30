@@ -57,6 +57,26 @@ No `SPEC_VERSION` or `CHECKS_VERSION` change. No fingerprint, signature or write
 
 - Ticket ID to be assigned.
 
+## [Unreleased] -- Explicit-null `triggered_by` check-field selection (clarification)
+
+No `SPEC_VERSION` or `CHECKS_VERSION` change. No schema, wire format, field-order or `checks_version` dispatch change. No writer change.
+
+### Changed
+
+- **Spec Section 4.3: selection rule stated.** The expanded check field set is used if and only if at least one check has a non-null `triggered_by`. An explicit null and an omitted key are equivalent, as Section 4.1 already requires for fingerprint inputs. The former "legacy path" and "constitution-driven path" labels did not say how to treat an explicit null. Section 4.1 field 5 and the implementers guide now say the same.
+- **Spec Section 4.3.1 (new): explicit-null compatibility.** The TypeScript reference SDK through 1.6.0 selects the expanded set when a `triggered_by` key is present, even if null. That differs from the rule only for an *ambiguous* `checks` array (no non-null `triggered_by`, at least one explicit null). For that array only, verifiers accept the stored fingerprints if the short and full fingerprints both equal the base-set pair, or both equal the expanded-set pair, under the receipt's selected canonicalization profile. `full_fingerprint` is required in that case. No other formula variant is permitted.
+- **Spec Section 13.2 item 7** records the verifier requirement.
+
+### Compatibility (verifier-first)
+
+- Python readers previously rejected genuine TypeScript 1.6.0 receipts with an explicit-null trigger (fingerprint mismatch). They now accept them with their original signatures. TypeScript readers additionally accept an ambiguous receipt fingerprinted under the selection rule.
+- Receipts with any non-null `triggered_by`, or with no explicit null, are verified exactly as before.
+- Writers are unchanged. Generators SHOULD omit `triggered_by` instead of writing null. Existing receipts MUST NOT be re-fingerprinted or re-signed.
+
+### Tickets
+
+- Ticket ID to be assigned.
+
 ## [Unreleased] -- CLI manifest rule selectors (clarification)
 
 No `SPEC_VERSION` or `CHECKS_VERSION` change. No schema, fingerprint, signature or verifier change.

@@ -1362,7 +1362,7 @@ Verifiers MUST dispatch on `checks_version` to determine field count (see Sectio
 | 2 | `context_hash` | Receipt `context_hash` field (64-hex SHA-256 of canonical JSON of `inputs` object) |
 | 3 | `output_hash` | Receipt `output_hash` field (64-hex SHA-256 of canonical JSON of `outputs` object) |
 | 4 | `checks_version` | Receipt `checks_version` field (literal string, e.g. `"10"` or `"9"`; see Section 4.4) |
-| 5 | `checks_hash` | `hash_obj()` of checks data array. Each check includes: `check_id`, `passed`, `severity`, `evidence`. When enforcement fields are present (`triggered_by`, `enforcement_level`, `check_impl`, `replayable`), those are included too. `EMPTY_HASH` if checks array is empty. |
+| 5 | `checks_hash` | `hash_obj()` of checks data array. Each check includes: `check_id`, `passed`, `severity`, `evidence`. When at least one check has a non-null `triggered_by`, every check also includes `triggered_by`, `enforcement_level`, `check_impl`, `replayable` (Section 4.3; explicit-null compatibility in Section 4.3.1). `EMPTY_HASH` if checks array is empty. |
 | 6 | `constitution_hash` | `hash_obj()` of `constitution_ref` object with `constitution_approval` key removed. `EMPTY_HASH` if absent/null. |
 | 7 | `enforcement_hash` | `hash_obj()` of `enforcement` object. `EMPTY_HASH` if absent/null/empty. |
 | 8 | `coverage_hash` | `hash_obj()` of `evaluation_coverage` object. `EMPTY_HASH` if absent/null/empty. |
@@ -1467,14 +1467,24 @@ immutable receipt content; the signature covers the full receipt
 ### 4.3 Checks Hash
 
 The `checks_hash` is computed over a list of per-check dicts. Each
-dict contains the following fields (in this exact set):
+dict contains exactly one of the following field sets, and every check
+in the array uses the same set:
 
-**Legacy path** (no constitution): `check_id`, `passed`, `severity`,
-`evidence`.
+**Base set** (legacy path, typically no constitution): `check_id`,
+`passed`, `severity`, `evidence`.
 
-**Constitution-driven path**: `check_id`, `passed`, `severity`,
-`evidence`, `triggered_by`, `enforcement_level`, `check_impl`,
-`replayable`.
+**Expanded set** (constitution-driven path): `check_id`, `passed`,
+`severity`, `evidence`, `triggered_by`, `enforcement_level`,
+`check_impl`, `replayable`.
+
+**Selection rule (normative; clarification).** The expanded set is used
+if and only if at least one check in the `checks` array has a
+`triggered_by` value that is not null. Otherwise the base set is used.
+As in Section 4.1, an explicit `"triggered_by": null` and an omitted
+`triggered_by` key are equivalent for this selection. The path labels
+above describe where each set usually comes from; only this rule
+selects the set. Section 4.3.1 defines the single verifier
+compatibility exception.
 
 Checks MUST be hashed in insertion order (the order they appear in
 the `checks` array). Implementations MUST NOT sort checks before
@@ -1483,7 +1493,41 @@ hashing.
 When a CheckResult field is null, it MUST be included in the hash
 input as the JSON literal `null`, not omitted. For example, a check
 with `evidence: null` MUST produce `{"evidence":null,...}` in the
-canonical JSON, not `{...}` with the key omitted.
+canonical JSON, not `{...}` with the key omitted. In the expanded set,
+a field that a check omits is likewise written as `null`.
+
+#### 4.3.1 Explicit-null `triggered_by` (clarification)
+
+The TypeScript reference SDK, through version 1.6.0, selects the
+expanded set when any check has a `triggered_by` key, including an
+explicit null (the *key-presence convention*). The Python reference SDK
+applies the selection rule in Section 4.3. The two differ only for an
+**ambiguous** `checks` array: an array of objects in which no check has
+a non-null `triggered_by` and at least one check has
+`"triggered_by": null`. For every other array, including mixed arrays
+with at least one non-null `triggered_by`, arrays whose checks all omit
+the key, and empty arrays, both select the same set.
+
+Generators SHOULD apply the Section 4.3 selection rule and SHOULD omit
+`triggered_by`, rather than write null, for a check that has no
+trigger; either avoids the ambiguity. Receipts already signed under the
+key-presence convention remain valid. They MUST NOT be re-fingerprinted
+or re-signed.
+
+For an ambiguous `checks` array only, a verifier MUST accept the stored
+fingerprints when, under the single canonicalization profile selected
+for the receipt, `receipt_fingerprint` AND `full_fingerprint` both
+equal the pair computed with the base set, or both equal the pair
+computed with the expanded set. `full_fingerprint` MUST be present and
+non-empty for an ambiguous array; both values MUST come from the same
+set. A verifier MUST NOT:
+
+1. Apply this alternative to a `checks` array that is not ambiguous.
+2. Combine sets across checks, or across the short and full
+   fingerprints.
+3. Treat it as relaxing any other fingerprint component, the field-count
+   dispatch (Section 4.4), content hashes, schema validation, or
+   signature verification.
 
 ### 4.4 checks_version
 
@@ -2641,6 +2685,9 @@ An implementation claiming to be a compatible verifier MUST:
 6. At `checks_version >= 9`: verify the cross-field consistency rule
    (Section 4.6) and verify that `tool_name` is present and is a
    registered enum value.
+7. Select the checks-hash field set by the Section 4.3 selection rule,
+   and for an ambiguous `checks` array accept exactly the two pairs
+   permitted by Section 4.3.1, with both fingerprints required.
 
 A compatible verifier MUST NOT:
 
