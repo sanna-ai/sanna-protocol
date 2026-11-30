@@ -35,7 +35,7 @@ The test `test_v12_escalated_expected_failure` in `tests/test_archive_fixtures.p
 asserts this fixture FAILS current schema validation with the expected error. If
 someone loosens the cross-field rule, that test fails loudly.
 
-New v1.3 golden fixtures are regenerated via `generate_fixtures.py` in the `sanna-repo` branch and committed back to `fixtures/receipts/` at the top level of this directory.
+Use the [current receipt fixtures](../) for new examples.
 
 ### v1.3/
 
@@ -46,3 +46,7 @@ Files:
 - `fail-halted.json` — receipt with `status="FAIL"` and `enforcement.action="halted"`
 - `full-featured.json` — receipt exercising all optional fields
 - `pass-single-check.json` — minimal receipt with a single passing check
+
+### v1.4/
+
+The [v1.4 fixtures](v1.4/) have `spec_version="1.4"` and `checks_version="9"`. Their fingerprint uses 20 fields. The current v1.5 fixtures use 21 fields at checks version `"10"`. Select the formula recorded in each receipt when verifying historical data. [Checks version history](../../../spec/sanna-specification-v1.5.md#44-checks_version)
