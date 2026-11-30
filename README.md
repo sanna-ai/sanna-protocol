@@ -1,38 +1,39 @@
 # Sanna Protocol
 
-Open specification for cryptographic governance receipts. When an AI agent acts, the Sanna Protocol evaluates the action against a constitution, enforces boundaries, and produces a signed receipt proving governance was applied. The receipt binds the policy document, the evaluation result, and the enforcement outcome into a single tamper-evident artifact using Ed25519 signatures and Sanna Canonical JSON (derived from RFC 8785; keys sorted by UTF-8 bytes, see spec Section 3.1.1).
+The Sanna Protocol defines how an issuer records a governance decision in a signed receipt. The receipt identifies the policy and outcome that the issuer reports. A verifier can check the receipt’s integrity and authenticate its Ed25519 signature using a trusted issuer public key.
 
-## Repository Contents
+## Verify a receipt with Governance 1.6.0
 
-| Path | Description |
-|------|-------------|
-| [`spec/`](spec/sanna-specification-v1.4.md) | Protocol specification v1.4 — receipt format, 20-field fingerprint (cv=9), tool identity, agent-model audit fields, multi-surface governance, canonicalization, signing, verification |
-| [`schemas/`](schemas/) | JSON Schema (2020-12) for [constitutions](schemas/constitution.schema.json) and [receipts](schemas/receipt.schema.json) |
-| [`fixtures/`](fixtures/) | Golden test fixtures — test keypair, signed constitutions, 4 receipt variants, expected hashes, 1,296 canonicalization test vectors, 24 multi-surface (CLI/API) test vectors |
-| [`templates/`](templates/) | Starter constitutions: [privacy-focused](templates/privacy-focused.yaml), [developer](templates/developer.yaml), [locked-down](templates/locked-down.yaml) |
-| [`http/`](http/header-conventions.md) | HTTP header conventions (`X-Sanna-Receipt`, `X-Sanna-Receipt-URL`, `X-Sanna-Verify`, `X-Sanna-Constitution`) |
-| [`docs/`](docs/) | [Implementers guide](docs/implementers-guide.md), [protocol comparison](docs/protocol-comparison.md) (Sanna vs ORS v0.1) |
+The Python and TypeScript SDKs use protocol version 1.5. Governance 1.6.0 is an opt-in release for readers of individual signed receipts. Install the locked reader in its own environment. [Python release](https://github.com/sanna-ai/sanna/releases/tag/v1.6.0) · [TypeScript release](https://github.com/sanna-ai/sanna-ts/releases/tag/v1.6.0) · [Reader installation guide](https://github.com/sanna-ai/sanna-ts/blob/98b009a7b273b98ecc99636c450f31024648d79f/docs/verifier-first-staging.md#3-building-the-readers)
 
-## Implementations
+To try the installed reader with a signed example, run this command from the root of this repository.
 
-| Language | Package | Install |
-|----------|---------|---------|
-| Python | [`sanna`](https://pypi.org/project/sanna/) | `pip install sanna` |
-| TypeScript | [`@sanna-ai/core`](https://www.npmjs.com/package/@sanna-ai/core) | `npm install @sanna-ai/core` |
+```sh
+sanna-verify fixtures/receipts/pass-single-check.json --strict --public-key fixtures/keypairs/test-author.pub --format json
+```
 
-## Conformance Verification
+Both readers return exit code `0` and report `valid: true` for this example. Python also reports `signature_verified: true`. TypeScript includes `"signature"` in `checks_performed`. For live receipts, use the public key your operator has assigned to the issuer. [Verification requirements](spec/sanna-specification-v1.5.md#132-compatible-verifier)
 
-A conformant implementation must produce identical hashes and fingerprints for identical inputs. The [`fixtures/`](fixtures/) directory contains everything needed to verify:
+## Repository contents
 
-1. Load the test keypair from `fixtures/keypairs/`
-2. For each receipt in `fixtures/receipts/`, recompute `context_hash`, `output_hash`, and the cv-appropriate fingerprint (20-field at cv=9, 16-field at cv=8, 14-field at cv=6/7, 12-field at cv=5)
-3. Compare all computed values against `fixtures/golden-hashes.json`
-4. Verify Ed25519 signatures using the test public key
+| Resource | Purpose |
+| --- | --- |
+| [Protocol specification v1.5](spec/sanna-specification-v1.5.md) | Receipt format, canonical encoding, fingerprints and signature verification |
+| [Constitution schema](schemas/constitution.schema.json) and [receipt schema](schemas/receipt.schema.json) | JSON Schema validation |
+| [Test fixtures and expected results](fixtures/) | Signed examples, public keys and cross-SDK test vectors |
+| [Constitution templates](templates/) | Example policies for developers and operators |
+| [HTTP header conventions](http/header-conventions.md) | Headers for exchanging receipts and verification information |
+| [Implementer’s guide](docs/implementers-guide.md) | Algorithms and examples for SDK implementers |
+| [Protocol comparison](docs/protocol-comparison.md) | Comparison with ORS v0.1 |
 
-All hashes match → conformant. See [`docs/implementers-guide.md`](docs/implementers-guide.md) for the full algorithm and common pitfalls.
+## Check a verifier implementation
 
+1. Load the public key for the fixture. The four current receipt examples use `fixtures/keypairs/test-author.pub`.
+2. Recompute the content hashes and fingerprints using the receipt’s `checks_version`. Version `"10"` uses 21 fields. The specification lists the field counts for older receipts. [Fingerprint construction](spec/sanna-specification-v1.5.md#4-fingerprint-construction)
+3. Compare the results with the [expected fixture hashes](fixtures/golden-hashes.json) and verify the Ed25519 signature.
+4. Use the [conformance requirements](spec/sanna-specification-v1.5.md#13-conformance-requirements) to check behavior beyond these examples, including rejection cases.
 
-## CI: Cross-SDK Smoke Gate
+## Cross-SDK compatibility checks
 
 Every protocol PR is validated against both consumer SDK CI gates that touch
 the spec submodule. The `cross-sdk-smoke-python` and `cross-sdk-smoke-typescript`
@@ -44,9 +45,7 @@ jobs in `.github/workflows/ci.yml`:
    mirrors all PRs on the upstream).
 3. Run each consumer's spec-touching CI gates using the same commands and
    environment that consumer's own CI uses:
-   - **sanna-repo**: schema parity diff, `python -m pytest tests/ -v`, golden
-     receipts verification (`sanna-verify`), example constitution verification
-     (`sanna-sign-constitution`). All gated on `SANNA_ALLOW_TEMP_DB=1`.
+   - **sanna-repo**: synchronize the operational schemas with the protocol checkout, run `python -m pytest tests/ -v`, verify the golden receipts with `sanna-verify`, and verify the example constitution with `sanna-sign-constitution`. The test environment sets `SANNA_ALLOW_TEMP_DB=1`.
    - **sanna-ts**: `npm run build`, then `npm test` with
      `SANNA_ALLOW_TEMP_DB=1`.
 4. Fail the protocol PR if any gate fails.
